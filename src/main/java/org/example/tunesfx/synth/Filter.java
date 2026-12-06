@@ -91,7 +91,6 @@ public class Filter {
         }
 
 // Normalizar los coeficientes dividiendo todo por a0
-// (Esto es crucial para que el filtro sea estable)
         this.a0 = b0_tmp / a0_tmp;
         this.a1 = b1_tmp / a0_tmp;
         this.a2 = b2_tmp / a0_tmp;

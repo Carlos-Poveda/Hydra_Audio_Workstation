@@ -48,6 +48,10 @@ public class ChannelRackRowController {
 
     private Runnable deleteCallback;
     private boolean mute = false;
+    private boolean mono = true;
+    private final Object sequencerVoiceOwner = new Object();
+    private final Object patternVoiceOwner = new Object();
+    private final Object previewVoiceOwner = new Object();
 
     public static final int NUM_STEPS = 64;
 
@@ -295,6 +299,12 @@ public class ChannelRackRowController {
         menu.getItems().add(sendToPlaylistItem);
         menu.getItems().add(new SeparatorMenuItem());
 
+        CheckMenuItem monoItem = new CheckMenuItem("Cut itself (mono)");
+        monoItem.setSelected(mono);
+        monoItem.setOnAction(e -> setMono(monoItem.isSelected()));
+        menu.getItems().add(monoItem);
+        menu.getItems().add(new SeparatorMenuItem());
+
         // --- PARTE 2: CONTROLES GLOBALES ---
 
         // 2.1 PITCH GLOBAL
@@ -418,6 +428,26 @@ public class ChannelRackRowController {
         return mySample;
     }
 
+    public boolean isMono() {
+        return mono;
+    }
+
+    public void setMono(boolean mono) {
+        this.mono = mono;
+    }
+
+    public Object getSequencerVoiceOwner() {
+        return sequencerVoiceOwner;
+    }
+
+    public Object getPatternVoiceOwner() {
+        return patternVoiceOwner;
+    }
+
+    public Object getPreviewVoiceOwner() {
+        return previewVoiceOwner;
+    }
+
     public boolean isStepOn(int step) {
         if (step < 0 || step >= stepButtons.size()) return false;
         return stepButtons.get(step).getStyleClass().contains("step-button-on");
@@ -518,7 +548,12 @@ public class ChannelRackRowController {
                 StepData previewData = new StepData();
                 previewData.setVolume(1.0);
                 previewData.setSemitoneOffset(0);
-                org.example.tunesfx.audio.SamplePlayer.playStep(mySample, previewData,mySample.getData().length);
+                Object voiceOwner = previewVoiceOwner;
+                if (mono) {
+                    org.example.tunesfx.audio.SamplePlayer.stopAll(voiceOwner);
+                }
+                org.example.tunesfx.audio.SamplePlayer.playStep(
+                        mySample, previewData, mySample.getData().length, voiceOwner);
 
             } catch (Exception e) {
                 e.printStackTrace();

@@ -110,6 +110,9 @@ public class ChannelRackController {
                 ChannelRackRowController rowController = loader.getController();
                 rowController.setSample(sample);
                 rowController.setOnDelete(() -> {
+                    SamplePlayer.stopAll(rowController.getSequencerVoiceOwner());
+                    SamplePlayer.stopAll(rowController.getPatternVoiceOwner());
+                    SamplePlayer.stopAll(rowController.getPreviewVoiceOwner());
                     allRows.remove(rowController);
                     rackContainer.getChildren().remove(newRowNode);
                 });
@@ -141,6 +144,14 @@ public class ChannelRackController {
         double currentBPM = GlobalState.getBpm();
         double stepDuration = (60000.0 / currentBPM) / 4.0;
 
+        // Al empezar una vuelta, corta los sonidos que siguen sonando del bucle
+        // anterior para que no se acumulen capa sobre capa.
+        if (currentStep == 0) {
+            for (ChannelRackRowController row : allRows) {
+                SamplePlayer.stopAll(row.getSequencerVoiceOwner());
+            }
+        }
+
         for (ChannelRackRowController row : allRows) {
             if (prevStep != -1) row.clearPlayhead(prevStep);
             if (currentStep == 0 && prevStep > 0) row.clearPlayhead(prevStep);
@@ -151,7 +162,11 @@ public class ChannelRackController {
             if (stepData != null && stepData.isActive()) {
                 Sample sampleToPlay = row.getSample();
                 if (sampleToPlay != null) {
-                    SamplePlayer.playStep(sampleToPlay, stepData, stepDuration);
+                    Object voiceOwner = row.getSequencerVoiceOwner();
+                    if (row.isMono()) {
+                        SamplePlayer.stopAll(voiceOwner);
+                    }
+                    SamplePlayer.playStep(sampleToPlay, stepData, stepDuration, voiceOwner);
                 }
             }
         }
@@ -175,6 +190,7 @@ public class ChannelRackController {
         sequencerTimeline.stop();
         isPlaying = false;
         for (ChannelRackRowController row : allRows) {
+            SamplePlayer.stopAll(row.getSequencerVoiceOwner());
             if (currentStep != -1) row.clearPlayhead(currentStep);
         }
         currentStep = -1;
@@ -210,6 +226,7 @@ public class ChannelRackController {
 
         List<PauseTransition> rowTransitions = new ArrayList<>();
         activeSchedulers.put(row, rowTransitions);
+        Object voiceOwner = row.getPatternVoiceOwner();
 
         for (int i = 0; i < row.getStepCount(); i++) {
             StepData stepData = row.getCombinedStepData(i);
@@ -221,7 +238,10 @@ public class ChannelRackController {
 
                 final StepData finalStepData = stepData;
                 scheduler.setOnFinished(e -> {
-                    SamplePlayer.playStep(sample, finalStepData, stepDurationMillis);
+                    if (row.isMono()) {
+                        SamplePlayer.stopAll(voiceOwner);
+                    }
+                    SamplePlayer.playStep(sample, finalStepData, stepDurationMillis, voiceOwner);
                     rowTransitions.remove(scheduler); // Limpieza al terminar
                 });
                 scheduler.play();
@@ -240,7 +260,7 @@ public class ChannelRackController {
         }
 
 
-        SamplePlayer.stopSample(row.getSample());
+        SamplePlayer.stopAll(row.getPatternVoiceOwner());
     }
 
     public void addTrackFromLibrary(String name, File audioFile) {
@@ -260,6 +280,9 @@ public class ChannelRackController {
 
             // 4. Registrar controlador
             rowController.setOnDelete(() -> {
+                SamplePlayer.stopAll(rowController.getSequencerVoiceOwner());
+                SamplePlayer.stopAll(rowController.getPatternVoiceOwner());
+                SamplePlayer.stopAll(rowController.getPreviewVoiceOwner());
                 allRows.remove(rowController);
                 rackContainer.getChildren().remove(rowNode);
             });

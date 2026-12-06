@@ -291,10 +291,25 @@ public class Sintetizador {
         updateSubFrequency();
 
         adsr.noteOn();
-        filterAdsr.noteOn(); 
+        filterAdsr.noteOn();
+
+        // Reserva el tramo final del sample para el release, de modo que el fade
+        // termine en silencio dentro de la duración elegida. Si el release no
+        // cabe entero, se limita para que la nota siga sonando.
+        int releaseSamples = (int) Math.round(
+                adsr.getReleaseTimeMs() * AudioInfo.SAMPLE_RATE / 1000.0);
+        if (releaseSamples >= numSamples) {
+            releaseSamples = Math.max(1, numSamples / 2);
+        }
+        int noteOffSample = numSamples - releaseSamples;
+        double releaseMs = releaseSamples * 1000.0 / AudioInfo.SAMPLE_RATE;
 
         short[] s = new short[numSamples];
         for (int i = 0; i < numSamples; i++) {
+            if (i == noteOffSample) {
+                adsr.noteOffWithReleaseTime(releaseMs);
+                filterAdsr.noteOff();
+            }
             double d = nextSample();
             s[i] = (short) (Short.MAX_VALUE * d);
         }

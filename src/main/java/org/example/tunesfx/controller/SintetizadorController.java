@@ -367,10 +367,6 @@ public class SintetizadorController {
         double durationSeconds = sampleLengthSpinner.getValue();
         int sampleLength = (int) (durationSeconds * Sintetizador.AudioInfo.SAMPLE_RATE);
 
-        logic.getAdsr().noteOn();
-
-        int releaseStartSample = (int) (sampleLength * 0.8);
-
         short[] sampleData = logic.generateSample(sampleLength);
 
         Sample newSample = new Sample(sampleData);

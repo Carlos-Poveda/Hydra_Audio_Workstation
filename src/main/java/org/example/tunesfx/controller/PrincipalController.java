@@ -22,10 +22,15 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.ArcTo;
+import javafx.scene.shape.ClosePath;
 import javafx.scene.shape.Line;
+import javafx.scene.shape.LineTo;
+import javafx.scene.shape.MoveTo;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.Stage;
 import javafx.util.Duration;
+import javafx.util.StringConverter;
 import org.example.tunesfx.audio.AudioCoordinator;
 import org.example.tunesfx.audio.AudioSettingsDialog;
 import org.example.tunesfx.audio.PlaylistItem;
@@ -61,6 +66,9 @@ public class PrincipalController {
     private static final Preferences LIBRARY_PREFERENCES =
             Preferences.userNodeForPackage(PrincipalController.class);
     private static final String PREF_LIBRARY_FOLDERS = "libraryFolders";
+    private static final double PLAYLIST_CORNER_RADIUS = 13.0;
+    private static final double MIN_BPM = 10.0;
+    private static final double MAX_BPM = 999.0;
 
     // Samples del usuario
     private static File defaultSamplesDirectory() {
@@ -105,10 +113,53 @@ public class PrincipalController {
     public void initialize() {
         GlobalState.setPrincipalController(this);
         SpinnerValueFactory<Double> bpmFactory =
-                new SpinnerValueFactory.DoubleSpinnerValueFactory(30.0, 300.0, 120.0, 1.0);
+                new SpinnerValueFactory.DoubleSpinnerValueFactory(MIN_BPM, MAX_BPM, 120.0, 1.0);
+        // Solo enteros dentro del rango permitido, sin importar cómo se introduzca el valor.
+        bpmFactory.setConverter(new StringConverter<Double>() {
+            @Override
+            public String toString(Double value) {
+                return value == null ? "" : String.valueOf(value.intValue());
+            }
+
+            @Override
+            public Double fromString(String text) {
+                String trimmed = text == null ? "" : text.trim();
+                if (trimmed.isEmpty()) {
+                    return bpmFactory.getValue();
+                }
+                try {
+                    int parsed = Integer.parseInt(trimmed);
+                    return Math.max(MIN_BPM, Math.min(MAX_BPM, parsed));
+                } catch (NumberFormatException ex) {
+                    return bpmFactory.getValue();
+                }
+            }
+        });
         bpmSpinner.setValueFactory(bpmFactory);
+        // Rechaza letras, signos y decimales; como máximo 3 dígitos (hasta 999).
+        bpmSpinner.getEditor().setTextFormatter(new TextFormatter<String>(change -> {
+            if (change.isContentChange() && !change.getControlNewText().matches("\\d{0,3}")) {
+                return null;
+            }
+            return change;
+        }));
+        // Al salir del editor o pulsar Enter, restaura el texto si quedó vacío o fuera de rango.
+        Runnable normalizeBpmText = () -> bpmSpinner.getEditor().setText(
+                bpmFactory.getConverter().toString(bpmFactory.getValue()));
+        bpmSpinner.getEditor().focusedProperty().addListener((obs, wasFocused, isFocused) -> {
+            if (!isFocused) {
+                bpmSpinner.commitValue();
+                normalizeBpmText.run();
+            }
+        });
+        bpmSpinner.getEditor().addEventHandler(ActionEvent.ACTION, event -> {
+            bpmSpinner.commitValue();
+            normalizeBpmText.run();
+        });
         bpmSpinner.valueProperty().addListener((obs, oldVal, newVal) -> {
-            GlobalState.setBpm((Double) newVal);
+            if (newVal != null) {
+                GlobalState.setBpm((Double) newVal);
+            }
         });
 
         // Shortcuts del teclado
@@ -134,6 +185,7 @@ public class PrincipalController {
             }
         });
         setupPlaylist();
+        setupPlaylistCornerClip();
         enablePatternPainting();
         initializeSongTimeline();
         setupPatternListViewContextMenu();
@@ -324,6 +376,36 @@ public class PrincipalController {
         playheadLine.setMouseTransparent(true); 
 
         playlistGridContent.getChildren().add(playheadLine);
+    }
+
+    /**
+     * Recorta la esquina inferior derecha del ScrollPane de la Playlist con el mismo
+     * radio que el panel redondeado, para que el contenido no forme un pico cuadrado.
+     */
+    private void setupPlaylistCornerClip() {
+        javafx.scene.shape.Path clip = new javafx.scene.shape.Path();
+        clip.setFill(Color.BLACK);
+        Runnable updateClip = () -> {
+            double width = playlistScrollPane.getWidth();
+            double height = playlistScrollPane.getHeight();
+            if (width <= 0 || height <= 0) {
+                return;
+            }
+            double radius = Math.min(PLAYLIST_CORNER_RADIUS, Math.min(width, height) / 2.0);
+            clip.getElements().setAll(
+                    new MoveTo(0, 0),
+                    new LineTo(width, 0),
+                    new LineTo(width, height - radius),
+                    new ArcTo(radius, radius, 0,
+                            width - radius, height, false, true),
+                    new LineTo(0, height),
+                    new ClosePath()
+            );
+        };
+        playlistScrollPane.widthProperty().addListener((obs, oldValue, newValue) -> updateClip.run());
+        playlistScrollPane.heightProperty().addListener((obs, oldValue, newValue) -> updateClip.run());
+        updateClip.run();
+        playlistScrollPane.setClip(clip);
     }
 
     private void enablePatternPainting() {

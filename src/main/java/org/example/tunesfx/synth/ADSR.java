@@ -26,8 +26,6 @@ public class ADSR {
         attackRate = 1.0 / (attackTimeMs * sampleRate / 1000.0);
         // Decremento por muestra para ir de 1 al Sustain en el tiempo especificado
         decayRate = (1.0 - sustainLevel) / (decayTimeMs * sampleRate / 1000.0);
-        // Decremento por muestra para ir del Sustain a 0
-        releaseRate = sustainLevel / (releaseTimeMs * sampleRate / 1000.0);
     }
 
     public void noteOn() {
@@ -36,8 +34,18 @@ public class ADSR {
     }
 
     public void noteOff() {
+        noteOffWithReleaseTime(releaseTimeMs);
+    }
+
+    /**
+     * Inicia el release desde el nivel actual. Permite limitar el tiempo para
+     * que el fade termine dentro de una duración concreta (por ejemplo, al
+     * renderizar un sample de longitud fija).
+     */
+    public void noteOffWithReleaseTime(double ms) {
+        double releaseSamples = Math.max(1.0, ms) * Sintetizador.AudioInfo.SAMPLE_RATE / 1000.0;
+        releaseRate = currentLevel / releaseSamples;
         state = State.RELEASE;
-        calculateRates();
     }
 
     public double getNextEnvelope() {
@@ -74,6 +82,8 @@ public class ADSR {
     }
 
     public boolean isIdle() { return state == State.IDLE; }
+
+    public double getReleaseTimeMs() { return releaseTimeMs; }
 
     // Setters para la UI
     public void setAttackTime(double ms) { this.attackTimeMs = Math.max(1, ms); calculateRates(); }

@@ -40,7 +40,6 @@ public class LFO {
             case RANDOM -> randomValue;
         };
 
-        // AVANCE CORREGIDO: Multiplicamos por los samples saltados
         phase += (rate * samplesAdvanced) / Sintetizador.AudioInfo.SAMPLE_RATE;
 
         if (phase >= 1.0) {

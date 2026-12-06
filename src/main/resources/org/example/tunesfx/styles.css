@@ -490,3 +490,17 @@
     -fx-border-color: #cccccc;
     -fx-text-fill: #030707;
 }
+
+/* Esquina inferior derecha de la Playlist (cruce de las scrollbars) */
+.playlist-scroll > .corner {
+    -fx-background-color: #202020;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+}
+
+/* Fondo de las scrollbars de la Playlist: mismo tono que la esquina para que la
+   unión inferior derecha se vea como una sola banda continua. */
+.playlist-scroll .scroll-bar:vertical,
+.playlist-scroll .scroll-bar:horizontal {
+    -fx-background-color: #202020;
+}
