@@ -45,7 +45,6 @@ import java.util.List;
 import java.util.prefs.Preferences;
 
 public class PrincipalController {
-    @FXML private Button btnAjustes;
     @FXML private Button btnAddToLibrary;
     @FXML private TreeView libraryTreeView;
     @FXML private Spinner bpmSpinner;
@@ -54,9 +53,6 @@ public class PrincipalController {
     @FXML private GridPane playlistGrid;
     @FXML private ListView patternListView; // lista de patterns
     @FXML private ScrollPane playlistScrollPane;
-    @FXML private Button openChannelRackButton;
-    @FXML private Button btnSalir;
-    @FXML private Button openSynthButton;
     @FXML private HBox timelineHeader;
     @FXML private VBox trackHeadersContainer;
     @FXML private Pane playlistGridContent;
@@ -88,10 +84,11 @@ public class PrincipalController {
     private double previousPlayheadX = 0; // Para recordar dónde estábamos antes
 
     // Variables para el diseño de la rejilla
-    private final int CELL_WIDTH = 40;   // Ancho de cada celda de tiempo (1 compás o beat)
+    private final int CELL_WIDTH = 40;   // Ancho de cada celda de tiempo (1 tiempo/beat)
+    private static final int BEATS_PER_BAR = 4; // Tiempos que forman un compás
     private final int TRACK_HEIGHT = 40; // Alto de cada pista
     private final int NUM_TRACKS = 40;   // Pistas iniciales
-    private final int NUM_BARS = 400;    // Compases iniciales
+    private final int NUM_BEATS = 400;    // Celdas de tiempo iniciales (400 tiempos = 100 compases)
 
     // Variables para la gestión del ratón en la Playlist
     private double mouseAnchorX;
@@ -164,7 +161,7 @@ public class PrincipalController {
 
         // Shortcuts del teclado
         Platform.runLater(() -> {
-            Scene scene = openSynthButton.getScene();
+            Scene scene = btnPlaySong.getScene();
             // Atajo: CTRL + S para el Sintetizador
             scene.getAccelerators().put(
                     new KeyCodeCombination(KeyCode.S, KeyCombination.CONTROL_DOWN),
@@ -175,14 +172,6 @@ public class PrincipalController {
                     new KeyCodeCombination(KeyCode.C, KeyCombination.CONTROL_DOWN),
                     () -> handleOpenChannelRack(null)
             );
-        });
-        // Acción para el botón de cambiar dispositivo
-        btnAjustes.setOnAction(event -> {
-            Stage stage = (Stage) btnAjustes.getScene().getWindow();
-            String chosen = AudioSettingsDialog.showDialog(stage);
-            if (chosen != null && !chosen.isEmpty()) {
-                AudioCoordinator.switchToDevice(chosen);
-            }
         });
         setupPlaylist();
         setupPlaylistCornerClip();
@@ -277,8 +266,10 @@ public class PrincipalController {
 
         if (songTimeline.getStatus() == Animation.Status.RUNNING) {
             songTimeline.pause();
+            setSongPlaying(false);
         } else {
             songTimeline.play();
+            setSongPlaying(true);
         }
     }
 
@@ -290,8 +281,43 @@ public class PrincipalController {
             previousPlayheadX = 0;
             playheadLine.setStartX(0);
             playheadLine.setEndX(0);
-            btnPlaySong.setStyle("-fx-background-color: #424242;");
+            setSongPlaying(false);
         }
+    }
+
+    private void setSongPlaying(boolean playing) {
+        btnPlaySong.getStyleClass().remove("transport-active");
+        if (playing) {
+            btnPlaySong.getStyleClass().add("transport-active");
+        }
+    }
+
+    @FXML
+    private void handleAudioSettings(ActionEvent event) {
+        Stage stage = (Stage) btnPlaySong.getScene().getWindow();
+        String chosen = AudioSettingsDialog.showDialog(stage);
+        if (chosen != null && !chosen.isEmpty()) {
+            AudioCoordinator.switchToDevice(chosen);
+        }
+    }
+
+    @FXML
+    private void handleAbout(ActionEvent event) {
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.setTitle("About Hydra");
+        alert.setHeaderText("HYDRA");
+        alert.setContentText("Step sequencer and synthesizer.\n\n"
+                + "Use Tools to open the Channel Rack or the Synth, and File to export your song.");
+
+        DialogPane dialogPane = alert.getDialogPane();
+        dialogPane.getStyleClass().add("about-dialog");
+        java.net.URL css = getClass().getResource("/org/example/tunesfx/styles.css");
+        if (css != null) {
+            dialogPane.getStylesheets().add(css.toExternalForm());
+        }
+        dialogPane.setGraphic(null);
+
+        alert.showAndWait();
     }
 
     public void addPatternFromSample(String patternName) {
@@ -304,21 +330,24 @@ public class PrincipalController {
         timelineHeader.getChildren().clear();
         trackHeadersContainer.getChildren().clear();
         playlistGridContent.getChildren().clear();
-        double totalWidth = NUM_BARS * CELL_WIDTH;
+        double totalWidth = NUM_BEATS * CELL_WIDTH;
         double totalHeight = NUM_TRACKS * TRACK_HEIGHT;
         playlistGridContent.setMinWidth(totalWidth);
         playlistGridContent.setPrefSize(totalWidth, totalHeight);
         // --- 1. GENERAR TIMELINE (Eje X) ---
-        for (int i = 1; i <= NUM_BARS; i++) {
+        for (int i = 1; i <= NUM_BEATS; i++) {
             Label barLabel = new Label(String.valueOf(i));
             barLabel.setPrefWidth(CELL_WIDTH);
             barLabel.setMinWidth(CELL_WIDTH);
             barLabel.setAlignment(Pos.CENTER);
             barLabel.setStyle("-fx-text-fill: #888888; -fx-font-size: 10px; -fx-border-color: #333333; -fx-border-width: 0 1 0 0;");
             timelineHeader.getChildren().add(barLabel);
+            boolean isBarLine = (i % BEATS_PER_BAR == 0);
             Line vLine = new Line(i * CELL_WIDTH, 0, i * CELL_WIDTH, totalHeight);
-            vLine.setStroke(Color.web("#2A2A2A")); 
-            vLine.getStrokeDashArray().addAll(2d, 2d); 
+            vLine.setStroke(Color.web(isBarLine ? "#3A3A3A" : "#242424"));
+            if (!isBarLine) {
+                vLine.getStrokeDashArray().addAll(2d, 2d);
+            }
             playlistGridContent.getChildren().add(vLine);
         }
 
@@ -423,18 +452,18 @@ public class PrincipalController {
             if (dx < DRAG_TOLERANCE_PX && dy < DRAG_TOLERANCE_PX) {
                 String selectedPattern = (String) patternListView.getSelectionModel().getSelectedItem();
                 if (selectedPattern != null) {
-                    int colIndex = (int) (gridPressedX / (CELL_WIDTH * 4));
+                    int beatIndex = (int) (gridPressedX / CELL_WIDTH);
                     int rowIndex = (int) (gridPressedY / TRACK_HEIGHT);
                     long now = System.currentTimeMillis();
-                    if (colIndex == lastBlockCol && rowIndex == lastBlockRow
+                    if (beatIndex == lastBlockCol && rowIndex == lastBlockRow
                             && (now - lastBlockCreationTime) < 150) {
                         gridPressed = false;
                         return;
                     }
-                    lastBlockCol = colIndex;
+                    lastBlockCol = beatIndex;
                     lastBlockRow = rowIndex;
                     lastBlockCreationTime = now;
-                    double snapX = colIndex * (CELL_WIDTH * 4);
+                    double snapX = beatIndex * CELL_WIDTH;
                     double snapY = rowIndex * TRACK_HEIGHT;
                     createClip(selectedPattern, snapX, snapY);
                 }
@@ -456,13 +485,14 @@ public class PrincipalController {
             }
         }
 
-        double initialWidth = durationBars * (CELL_WIDTH * 4);
+        double initialWidth = durationBars * (CELL_WIDTH * BEATS_PER_BAR);
 
-        int colIndex = (int) (x / (CELL_WIDTH * 4));
-        double snapX = colIndex * (CELL_WIDTH * 4);
+        int beatIndex = (int) Math.round(x / CELL_WIDTH);
+        if (beatIndex < 0) beatIndex = 0;
+        double snapX = beatIndex * CELL_WIDTH;
 
         int trackIndex = (int) (y / TRACK_HEIGHT);
-        PlaylistItem item = new PlaylistItem(patternName, colIndex + 1, trackIndex);
+        PlaylistItem item = new PlaylistItem(patternName, beatIndex + 1, trackIndex);
         item.setDurationBars(durationBars);
         songData.add(item);
 
@@ -527,7 +557,6 @@ public class PrincipalController {
         // --- 4. MOUSE RELEASED (Soltar y Ajustar a Rejilla - SNAP) ---
         clipContainer.setOnMouseReleased(e -> {
             if (e.getButton() == javafx.scene.input.MouseButton.PRIMARY) {
-                double barWidth = CELL_WIDTH * 4;
 
                 if (isResizing) {
                     double currentWidth = clipContainer.getPrefWidth();
@@ -540,15 +569,15 @@ public class PrincipalController {
                     clipContainer.setMinWidth(snappedWidth);
                     clipContainer.setMaxWidth(snappedWidth);
 
-                    item.setDurationBars(numBeats / 4.0);
+                    item.setDurationBars(numBeats / (double) BEATS_PER_BAR);
 
                 } else {
                     double rawX = clipContainer.getLayoutX();
                     double rawY = clipContainer.getLayoutY();
 
-                    int finalCol = (int) Math.round(rawX / barWidth);
-                    if (finalCol < 0) finalCol = 0;
-                    double snappedX = finalCol * barWidth;
+                    int finalBeat = (int) Math.round(rawX / CELL_WIDTH);
+                    if (finalBeat < 0) finalBeat = 0;
+                    double snappedX = finalBeat * CELL_WIDTH;
 
                     int finalRow = (int) Math.round(rawY / TRACK_HEIGHT);
                     if (finalRow < 0) finalRow = 0;
@@ -558,7 +587,7 @@ public class PrincipalController {
                     clipContainer.setLayoutX(snappedX);
                     clipContainer.setLayoutY(snappedY);
 
-                    item.setStartBar(finalCol + 1);
+                    item.setStartBeat(finalBeat + 1);
                     item.setTrackIndex(finalRow);
                 }
             }
@@ -591,7 +620,7 @@ public class PrincipalController {
 
         checkCollisions(oldX, currentPlayheadX);
 
-        double totalWidth = NUM_BARS * (CELL_WIDTH * 4);
+        double totalWidth = NUM_BEATS * CELL_WIDTH;
         if (currentPlayheadX >= totalWidth) {
             currentPlayheadX = 0;
             previousPlayheadX = 0;
@@ -602,12 +631,10 @@ public class PrincipalController {
     }
 
     private void checkCollisions(double oldX, double newX) {
-        double barWidth = CELL_WIDTH * 4;
-
         for (PlaylistItem item : songData) {
 
-            double itemStartX = (item.getStartBar() - 1) * barWidth;
-            double itemEndX = itemStartX + (item.getDurationBars() * barWidth);
+            double itemStartX = (item.getStartBeat() - 1) * CELL_WIDTH;
+            double itemEndX = itemStartX + (item.getDurationBars() * CELL_WIDTH * BEATS_PER_BAR);
 
             if (itemStartX >= oldX && itemStartX < newX) {
                 triggerPattern(item);
@@ -953,8 +980,13 @@ public class PrincipalController {
             String trackName = fileName.replace(".wav", "");
             rack.addTrackFromLibrary(trackName, sampleFile);
         } else {
-            openChannelRackButton.fire();
-            loadSampleToRack(sampleFile);
+            handleOpenChannelRack(null);
+            ChannelRackController opened = GlobalState.getChannelRackController();
+            if (opened != null) {
+                String fileName = sampleFile.getName();
+                String trackName = fileName.replace(".wav", "");
+                opened.addTrackFromLibrary(trackName, sampleFile);
+            }
         }
     }
 

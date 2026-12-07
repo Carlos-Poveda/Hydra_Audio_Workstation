@@ -176,19 +176,19 @@ public class ChannelRackController {
     private void handlePlayRitmo(ActionEvent event) {
         if (isPlaying) {
             stopSequencer();
-            btnEncenderRitmo.setStyle("-fx-background-color: #424242");
         }
         else {
             if (allRows.isEmpty()) return;
             sequencerTimeline.play();
             isPlaying = true;
-            btnEncenderRitmo.setStyle("-fx-background-color: #797979");
+            btnEncenderRitmo.getStyleClass().add("transport-active");
         }
     }
 
     private void stopSequencer() {
         sequencerTimeline.stop();
         isPlaying = false;
+        btnEncenderRitmo.getStyleClass().remove("transport-active");
         for (ChannelRackRowController row : allRows) {
             SamplePlayer.stopAll(row.getSequencerVoiceOwner());
             if (currentStep != -1) row.clearPlayhead(currentStep);

@@ -54,10 +54,11 @@
 
 /* Estilo general para todos los ContextMenu */
 .context-menu {
-    -fx-background-color: rgba(0, 0, 0, 0.8);
-    -fx-background-radius: 15;
-    -fx-border-radius: 15;
-    -fx-border-color: #333333;
+    -fx-background-color: #333333;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-border-color: #4A4A4A;
+    -fx-border-width: 1;
     -fx-padding: 0; 
 }
 
@@ -145,14 +146,16 @@
 
 .spinner {
     -fx-background-color: #424242; 
-    -fx-background-radius: 5;      
+    -fx-background-radius: 0;      
     -fx-border-color: #555555;     
-    -fx-border-radius: 5;
+    -fx-border-radius: 0;
 }
 
 .spinner .text-field {
     -fx-background-color: transparent;
+    -fx-background-radius: 0;
     -fx-border-color: transparent;      
+    -fx-border-radius: 0;
     -fx-text-fill: white;               
     -fx-font-weight: bold;
     -fx-alignment: CENTER;              
@@ -503,4 +506,154 @@
 .playlist-scroll .scroll-bar:vertical,
 .playlist-scroll .scroll-bar:horizontal {
     -fx-background-color: #202020;
+}
+
+/* --- Botones de transporte (play/stop) de la ventana principal y del Channel Rack --- */
+.transport-button {
+    -fx-background-color: #424242;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 1;
+    -fx-padding: 5;
+    -fx-cursor: hand;
+}
+
+.transport-button:hover {
+    -fx-background-color: #333333;
+}
+
+.transport-button:pressed {
+    -fx-background-color: #2A2A2A;
+}
+
+/* Estado activo: el play se ilumina mientras la reproducción está en marcha. */
+.transport-button.transport-active {
+    -fx-background-color: #5E5E5E;
+    -fx-border-color: #03AB10;
+}
+
+.transport-button.transport-active:hover {
+    -fx-background-color: #4A4A4A;
+}
+
+.transport-button.transport-active:pressed {
+    -fx-background-color: #3A3A3A;
+}
+
+/* --- Menús de la barra superior (TOOLS / FILE / HELP) --- */
+.app-menu-button {
+    -fx-background-color: #424242;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 1;
+    -fx-padding: 3 8 3 8;
+    -fx-min-width: 52px;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 11px;
+    -fx-font-weight: normal;
+    -fx-cursor: hand;
+}
+
+.app-menu-button:hover {
+    -fx-background-color: #333333;
+}
+
+.app-menu-button:pressed,
+.app-menu-button:showing {
+    -fx-background-color: #2A2A2A;
+}
+
+.app-menu-button > .label {
+    -fx-text-fill: #FFFFFF;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 11px;
+}
+
+.app-menu-button > .arrow-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+    -fx-min-width: 0;
+    -fx-pref-width: 0;
+    -fx-max-width: 0;
+}
+
+.app-menu-button > .arrow-button > .arrow {
+    -fx-background-color: transparent;
+    -fx-shape: null;
+    -fx-padding: 0;
+    -fx-min-width: 0;
+    -fx-pref-width: 0;
+    -fx-max-width: 0;
+}
+
+/* Opciones desplegables de los menús superiores */
+.context-menu .app-menu-item {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-padding: 6 14 6 14;
+}
+
+.context-menu .app-menu-item > .label {
+    -fx-text-fill: #FFFFFF;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 11px;
+}
+
+.context-menu .app-menu-item:hover,
+.context-menu .app-menu-item:focused {
+    -fx-background-color: #454545;
+}
+
+/* --- Diálogo About acorde con la ventana principal --- */
+.about-dialog {
+    -fx-background-color: #3D3D3D;
+    -fx-border-color: #4A4A4A;
+    -fx-border-width: 1;
+}
+
+.about-dialog > .header-panel {
+    -fx-background-color: #262626;
+    -fx-padding: 12 16 12 16;
+}
+
+.about-dialog > .header-panel > .label {
+    -fx-text-fill: #FFFFFF;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+}
+
+.about-dialog > .content.label {
+    -fx-text-fill: #E4E4E4;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 11px;
+    -fx-padding: 16 16 8 16;
+}
+
+.about-dialog > .button-bar > .container {
+    -fx-background-color: #3D3D3D;
+    -fx-padding: 10 16 14 16;
+}
+
+.about-dialog .button {
+    -fx-background-color: #424242;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 11px;
+    -fx-padding: 4 14 4 14;
+    -fx-cursor: hand;
+}
+
+.about-dialog .button:hover {
+    -fx-background-color: #333333;
+}
+
+.about-dialog .button:pressed {
+    -fx-background-color: #2A2A2A;
 }

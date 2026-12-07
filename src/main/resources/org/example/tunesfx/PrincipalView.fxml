@@ -4,8 +4,9 @@
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.MenuButton?>
+<?import javafx.scene.control.MenuItem?>
 <?import javafx.scene.control.ScrollPane?>
-<?import javafx.scene.control.Separator?>
 <?import javafx.scene.control.Spinner?>
 <?import javafx.scene.control.SplitPane?>
 <?import javafx.scene.control.TreeView?>
@@ -26,33 +27,7 @@
       <HBox alignment="CENTER_LEFT" prefHeight="47.0" style="-fx-background-color: #262626; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.5), 5, 0.5, 1, 1);">
          <children>
 
-            <Button fx:id="openSynthButton" onAction="#handleOpenSynth" styleClass="synth-button">
-               <graphic>
-                  <ImageView fitHeight="20.0" fitWidth="20.0" pickOnBounds="true" preserveRatio="true">
-                     <image>
-                        <Image url="@../../../images/sintetizador.png" />
-                     </image>
-                  </ImageView>
-               </graphic>
-               <HBox.margin>
-                  <Insets left="15.0" />
-               </HBox.margin>
-            </Button>
-
-            <Button fx:id="openChannelRackButton" onAction="#handleOpenChannelRack" styleClass="synth-button">
-               <graphic>
-                  <ImageView fitHeight="20.0" fitWidth="20.0" pickOnBounds="true" preserveRatio="true">
-                     <image>
-                        <Image url="@../../../images/opcion-de-listado.png" />
-                     </image>
-                  </ImageView>
-               </graphic>
-               <HBox.margin>
-                  <Insets left="10.0" />
-               </HBox.margin>
-            </Button>
-
-            <Button fx:id="btnPlaySong" onAction="#handlePlaySong" prefHeight="14.0" prefWidth="36.0" styleClass="synth-button">
+            <Button fx:id="btnPlaySong" onAction="#handlePlaySong" prefHeight="14.0" prefWidth="36.0" styleClass="synth-button, transport-button">
                <graphic>
                   <ImageView fitHeight="20.0" fitWidth="20.0" pickOnBounds="true" preserveRatio="true">
                      <image>
@@ -61,10 +36,10 @@
                   </ImageView>
                </graphic>
                <HBox.margin>
-                  <Insets left="10.0" />
+                  <Insets left="15.0" />
                </HBox.margin>
             </Button>
-            <Button fx:id="btnStopSong" onAction="#handleStopSong" styleClass="synth-button">
+            <Button fx:id="btnStopSong" onAction="#handleStopSong" styleClass="synth-button, transport-button">
                <graphic>
                   <ImageView fitHeight="20.0" fitWidth="20.0" pickOnBounds="true" preserveRatio="true">
                      <image>
@@ -86,54 +61,42 @@
                   <Insets left="10.0" />
                </HBox.margin>
             </Spinner>
-            <HBox alignment="CENTER_RIGHT" prefWidth="920.0" HBox.hgrow="ALWAYS">
+
+            <Pane HBox.hgrow="ALWAYS" maxWidth="Infinity" pickOnBounds="false" />
+
+            <HBox alignment="CENTER_RIGHT" spacing="6.0">
+               <HBox.margin>
+                  <Insets right="15.0" />
+               </HBox.margin>
                <children>
                   <Label id="title" text="HYDRA" textFill="#ffffff">
                      <effect>
                         <Glow />
                      </effect>
                      <HBox.margin>
-                        <Insets right="20.0" />
+                        <Insets right="14.0" />
                      </HBox.margin>
                   </Label>
-                  <Button fx:id="btnAjustes" styleClass="synth-button">
-                     <graphic>
-                        <ImageView fitHeight="20.0" fitWidth="20.0" pickOnBounds="true" preserveRatio="true">
-                           <image>
-                              <Image url="@../../../images/configuraciones.png" />
-                           </image>
-                        </ImageView>
-                     </graphic>
-                  </Button>
+                  <MenuButton text="TOOLS" styleClass="app-menu-button">
+                     <items>
+                        <MenuItem text="Channel Rack" onAction="#handleOpenChannelRack" styleClass="app-menu-item" />
+                        <MenuItem text="Synth" onAction="#handleOpenSynth" styleClass="app-menu-item" />
+                        <MenuItem text="Audio settings" onAction="#handleAudioSettings" styleClass="app-menu-item" />
+                     </items>
+                  </MenuButton>
+                  <MenuButton text="FILE" styleClass="app-menu-button">
+                     <items>
+                        <MenuItem text="Save" onAction="#handleExportWav" styleClass="app-menu-item" />
+                        <MenuItem text="Exit" onAction="#salir" styleClass="app-menu-item" />
+                     </items>
+                  </MenuButton>
+                  <MenuButton text="HELP" styleClass="app-menu-button">
+                     <items>
+                        <MenuItem text="About" onAction="#handleAbout" styleClass="app-menu-item" />
+                     </items>
+                  </MenuButton>
                </children>
             </HBox>
-
-            <Separator orientation="VERTICAL" style="visibility: false;" />
-            <Button fx:id="btnSaveSong" onAction="#handleExportWav" styleClass="synth-button">
-               <graphic>
-                  <ImageView fitHeight="20.0" fitWidth="20.0" pickOnBounds="true" preserveRatio="true">
-                     <image>
-                        <Image url="@../../../images/guardar-el-archivo.png" />
-                     </image>
-                  </ImageView>
-               </graphic>
-            </Button>
-
-            <Button fx:id="btnSalir" mnemonicParsing="false" onAction="#salir" style="-fx-background-color: #424242;">
-               <graphic>
-                  <ImageView fitHeight="25.0" fitWidth="25.0" pickOnBounds="true" preserveRatio="true">
-                     <image>
-                        <Image url="@../../../images/apagar.png" />
-                     </image>
-                  </ImageView>
-               </graphic>
-               <HBox.margin>
-                  <Insets left="15.0" right="15.0" />
-               </HBox.margin>
-               <effect>
-                  <Glow level="0.15" />
-               </effect>
-            </Button>
          </children>
       </HBox>
    </top>

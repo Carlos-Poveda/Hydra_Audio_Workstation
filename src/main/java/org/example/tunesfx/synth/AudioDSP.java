@@ -1,6 +1,27 @@
-package org.example.tunesfx.synth; // O tu paquete principal
+package org.example.tunesfx.synth; 
 
 public class AudioDSP {
+
+    // ~1 ms a 44100 Hz: rampa mínima en los extremos para evitar chasquidos.
+    private static final int DECLICK_FADE_SAMPLES = 44;
+
+    /**
+     * Aplica un fade-in/fade-out muy corto en los extremos del buffer para que
+     * el sample no empiece ni termine en un valor distinto de cero (lo que
+     * produce un chasquido). Modifica el array recibido.
+     */
+    public static void applyDeclickFades(short[] data) {
+        if (data == null || data.length < 4) return;
+        int fade = Math.min(DECLICK_FADE_SAMPLES, data.length / 2);
+        if (fade <= 0) return;
+
+        for (int i = 0; i < fade; i++) {
+            double factor = (double) i / fade;
+            data[i] = (short) (data[i] * factor);
+            int end = data.length - 1 - i;
+            data[end] = (short) (data[end] * factor);
+        }
+    }
 
     /**
      * Aplica Attack, Release y Volumen a un array de audio crudo.

@@ -23,7 +23,7 @@
                     <children>
                         <HBox alignment="CENTER_LEFT" prefHeight="11.0" prefWidth="676.0" spacing="10" style="-fx-background-color: #262626; -fx-padding: 10;">
                             <children>
-                                <Button fx:id="btnEncenderRitmo" mnemonicParsing="false" onAction="#handlePlayRitmo" prefHeight="38.0" prefWidth="31.0" style="-fx-background-color: #424242;">
+                                <Button fx:id="btnEncenderRitmo" mnemonicParsing="false" onAction="#handlePlayRitmo" prefHeight="38.0" prefWidth="31.0" styleClass="transport-button">
                                     <graphic>
                                         <ImageView fitHeight="30.0" fitWidth="30.0" pickOnBounds="true" preserveRatio="true">
                                             <image>
