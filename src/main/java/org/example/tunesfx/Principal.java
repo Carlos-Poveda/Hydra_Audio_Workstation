@@ -9,6 +9,7 @@ import javafx.scene.text.Font;
 import javafx.stage.Stage;
 import java.io.InputStream;
 import org.example.tunesfx.audio.AudioEngine;
+import org.example.tunesfx.utils.GlobalState;
 
 public class Principal extends Application {
 
@@ -45,6 +46,7 @@ public class Principal extends Application {
         // 1) Cargar el FXML de la vista principal
         FXMLLoader loader = new FXMLLoader(getClass().getResource("PrincipalView.fxml"));
         Pane root = loader.load();
+        org.example.tunesfx.controller.PrincipalController controller = loader.getController();
         Scene scene = new Scene(root);
         scene.getStylesheets().add(getClass().getResource("styles.css").toExternalForm());
 
@@ -63,11 +65,30 @@ public class Principal extends Application {
         primaryStage.setTitle("Hydra");
         primaryStage.setScene(scene);
         primaryStage.setMaximized(true);
+
+        // Guarda el proyecto si el usuario cierra la ventana (aunque sea sin querer).
+        primaryStage.setOnCloseRequest(e -> {
+            if (controller != null) {
+                controller.saveProjectIfDirtyNow();
+            }
+        });
+
         primaryStage.show();
     }
 
     @Override
     public void stop() throws Exception {
+        // Guarda el proyecto actual antes de cerrar la aplicación.
+        try {
+            org.example.tunesfx.controller.PrincipalController controller =
+                    GlobalState.getPrincipalController();
+            if (controller != null) {
+                controller.saveProjectIfDirtyNow();
+            }
+        } catch (RuntimeException e) {
+            System.err.println("Could not save the project on exit: " + e.getMessage());
+        }
+
         // Parar motor de audio
         AudioEngine.destroy();
     }

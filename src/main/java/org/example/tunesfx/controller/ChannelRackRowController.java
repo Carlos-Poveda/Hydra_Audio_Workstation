@@ -74,6 +74,13 @@ public class ChannelRackRowController {
         }
     }
 
+    private void markDirty() {
+        PrincipalController principal = GlobalState.getPrincipalController();
+        if (principal != null) {
+            principal.markProjectDirty();
+        }
+    }
+
     private void handleMouseClick(MouseEvent event) {
         Button clickedButton = (Button) event.getSource();
         StepData data = (StepData) clickedButton.getUserData();
@@ -88,6 +95,7 @@ public class ChannelRackRowController {
             } else {
                 clickedButton.getStyleClass().remove("step-button-on");
             }
+            markDirty();
 
         } else if (event.getButton() == MouseButton.SECONDARY) {
             showMenu(clickedButton, data, event.getScreenX(), event.getScreenY());
@@ -169,6 +177,7 @@ public class ChannelRackRowController {
         menu.getItems().add(volItem);
 
         menu.show(btn, x, y);
+        menu.setOnHidden(e -> markDirty());
 
         // --- SECCIÓN 5: DURACIÓN (Slider) ---
         // Rango: 0.01 (1%) a 1.0 (100%)
@@ -388,6 +397,7 @@ public class ChannelRackRowController {
         });
         addSliderToMenu(menu, panLabel, panSlider);
         menu.show(trackNameLabel, x, y);
+        menu.setOnHidden(e -> markDirty());
         renameField.requestFocus();
     }
 
@@ -434,6 +444,42 @@ public class ChannelRackRowController {
 
     public void setMono(boolean mono) {
         this.mono = mono;
+        markDirty();
+    }
+
+    public boolean isMuted() {
+        return mute;
+    }
+
+    /**
+     * Aplica el estado de mute sin tocar los volúmenes de los steps.
+     * Se usa al restaurar un proyecto (los volúmenes ya vienen guardados).
+     */
+    public void setMuted(boolean muted) {
+        this.mute = muted;
+        if (muted) {
+            muteRowButtom.setStyle("-fx-text-fill: black; -fx-font-weight: normal; -fx-background-color: #ffffff");
+        } else {
+            muteRowButtom.setStyle("-fx-text-fill: white; -fx-font-weight: bold;-fx-background-color: #041200");
+        }
+    }
+
+    /**
+     * Repinta los botones de step a partir de su StepData, tras restaurar
+     * un proyecto (activo, pitch, etc.).
+     */
+    public void refreshStepVisuals() {
+        for (Button button : stepButtons) {
+            StepData data = (StepData) button.getUserData();
+            if (data == null) {
+                continue;
+            }
+            button.getStyleClass().remove("step-button-on");
+            if (data.isActive()) {
+                button.getStyleClass().add("step-button-on");
+            }
+            updateButtonText(button, data);
+        }
     }
 
     public Object getSequencerVoiceOwner() {
@@ -536,6 +582,7 @@ public class ChannelRackRowController {
             mute = true;
             muteRowButtom.setStyle("-fx-text-fill: black; -fx-font-weight: normal; -fx-background-color: #ffffff");
         }
+        markDirty();
     }
 
     public void handlePlayRow(ActionEvent actionEvent) {

@@ -657,3 +657,79 @@
 .about-dialog .button:pressed {
     -fx-background-color: #2A2A2A;
 }
+
+/* --- Selector de proyecto dentro de FILE --- */
+.project-combo {
+    -fx-background-color: #262626;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-color: #4A4A4A;
+    -fx-border-width: 1;
+    -fx-border-radius: 0;
+    -fx-padding: 1 2 1 2;
+}
+
+.project-combo > .list-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 11px;
+    -fx-padding: 4 8 4 8;
+}
+
+.project-combo > .arrow-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0 8 0 8;
+}
+
+.project-combo > .arrow-button > .arrow {
+    -fx-background-color: #CCCCCC;
+}
+
+.project-combo:hover,
+.project-combo:focused,
+.project-combo:showing {
+    -fx-border-color: #6A6A6A;
+}
+
+.context-menu .project-menu-item {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.context-menu .project-menu-item:hover,
+.context-menu .project-menu-item:focused {
+    -fx-background-color: transparent;
+}
+
+/* --- Borrar proyecto desde el clic derecho del selector --- */
+.context-menu .project-delete-item > .label {
+    -fx-text-fill: #FF6B6B;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 11px;
+}
+
+.context-menu .project-delete-item:hover > .label,
+.context-menu .project-delete-item:focused > .label {
+    -fx-text-fill: #FFB3B3;
+}
+
+/* --- Título de la zona de proyectos dentro de FILE --- */
+.context-menu .project-menu-item .project-title {
+    -fx-text-fill: #DDDDDD;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
+.context-menu .project-delete-item {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-padding: 6 14 6 14;
+}
+
+.context-menu .project-delete-item:hover,
+.context-menu .project-delete-item:focused {
+    -fx-background-color: #454545;
+}

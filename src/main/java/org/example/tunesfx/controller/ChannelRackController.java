@@ -8,7 +8,6 @@ import javafx.application.Platform;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
-import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Spinner;
 import javafx.scene.layout.HBox;
@@ -20,6 +19,7 @@ import org.example.tunesfx.audio.Sample;
 import org.example.tunesfx.audio.SampleBank;
 import org.example.tunesfx.audio.SamplePlayer;
 import org.example.tunesfx.audio.StepData;
+import org.example.tunesfx.project.ProjectData;
 import org.example.tunesfx.utils.AudioFileLoader;
 import org.example.tunesfx.utils.GlobalState;
 
@@ -104,24 +104,135 @@ public class ChannelRackController {
     public void addNewRow(Sample sample) {
         Platform.runLater(() -> {
             if (sample == null) return;
-            try {
-                FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/example/tunesfx/ChannelRackRow.fxml"));
-                HBox newRowNode = loader.load();
-                ChannelRackRowController rowController = loader.getController();
-                rowController.setSample(sample);
-                rowController.setOnDelete(() -> {
-                    SamplePlayer.stopAll(rowController.getSequencerVoiceOwner());
-                    SamplePlayer.stopAll(rowController.getPatternVoiceOwner());
-                    SamplePlayer.stopAll(rowController.getPreviewVoiceOwner());
-                    allRows.remove(rowController);
-                    rackContainer.getChildren().remove(newRowNode);
-                });
-                allRows.add(rowController);
-                rackContainer.getChildren().add(newRowNode);
-            } catch (IOException e) {
-                e.printStackTrace();
+            if (createRow(sample) != null) {
+                markDirty();
             }
         });
+    }
+
+    private ChannelRackRowController createRow(Sample sample) {
+        if (sample == null) return null;
+        try {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/example/tunesfx/ChannelRackRow.fxml"));
+            HBox newRowNode = loader.load();
+            ChannelRackRowController rowController = loader.getController();
+            rowController.setSample(sample);
+            rowController.setOnDelete(() -> {
+                SamplePlayer.stopAll(rowController.getSequencerVoiceOwner());
+                SamplePlayer.stopAll(rowController.getPatternVoiceOwner());
+                SamplePlayer.stopAll(rowController.getPreviewVoiceOwner());
+                allRows.remove(rowController);
+                rackContainer.getChildren().remove(newRowNode);
+                markDirty();
+            });
+            allRows.add(rowController);
+            rackContainer.getChildren().add(newRowNode);
+            return rowController;
+        } catch (IOException e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    private void markDirty() {
+        PrincipalController principal = GlobalState.getPrincipalController();
+        if (principal != null) {
+            principal.markProjectDirty();
+        }
+    }
+
+    public List<ChannelRackRowController> getRows() {
+        return new ArrayList<>(allRows);
+    }
+
+    /**
+     * Copia el estado de todas las filas para guardarlo en un proyecto.
+     */
+    public List<ProjectData.RowData> captureRows() {
+        List<ProjectData.RowData> result = new ArrayList<>();
+        for (ChannelRackRowController row : allRows) {
+            ProjectData.RowData data = new ProjectData.RowData();
+            data.name = row.getTrackName();
+            data.mono = row.isMono();
+            data.muted = row.isMuted();
+
+            Sample sample = row.getSample();
+            if (sample != null && sample.getData() != null) {
+                data.sample = sample.getData().clone();
+            }
+
+            int stepCount = row.getStepCount();
+            data.steps = new StepData[stepCount];
+            for (int i = 0; i < stepCount; i++) {
+                StepData source = row.getStepData(i);
+                StepData copy = new StepData();
+                if (source != null) {
+                    copy.setActive(source.isActive());
+                    copy.setSemitoneOffset(source.getSemitoneOffset());
+                    copy.setAttack(source.getAttack());
+                    copy.setRelease(source.getRelease());
+                    copy.setVolume(source.getVolume());
+                    copy.setDurationFactor(source.getDurationFactor());
+                    copy.setDelay(source.getDelay());
+                    copy.setPan(source.getPan());
+                }
+                data.steps[i] = copy;
+            }
+            result.add(data);
+        }
+        return result;
+    }
+
+    /**
+     * Reemplaza todas las filas del rack por las de un proyecto guardado.
+     */
+    public void restoreRows(List<ProjectData.RowData> rows) {
+        stopSequencer();
+        for (ChannelRackRowController row : allRows) {
+            SamplePlayer.stopAll(row.getSequencerVoiceOwner());
+            SamplePlayer.stopAll(row.getPatternVoiceOwner());
+            SamplePlayer.stopAll(row.getPreviewVoiceOwner());
+        }
+        rackContainer.getChildren().clear();
+        allRows.clear();
+
+        if (rows == null) {
+            return;
+        }
+
+        for (ProjectData.RowData data : rows) {
+            if (data.sample == null) {
+                continue;
+            }
+            ChannelRackRowController row = createRow(new Sample(data.sample.clone()));
+            if (row == null) {
+                continue;
+            }
+
+            row.setTrackName(data.name == null || data.name.isBlank() ? "Sample" : data.name);
+            row.setMono(data.mono);
+            row.setMuted(data.muted);
+
+            if (data.steps != null) {
+                int count = Math.min(data.steps.length, row.getStepCount());
+                for (int i = 0; i < count; i++) {
+                    StepData source = data.steps[i];
+                    StepData target = row.getStepData(i);
+                    if (source == null || target == null) {
+                        continue;
+                    }
+                    target.setActive(source.isActive());
+                    target.setSemitoneOffset(source.getSemitoneOffset());
+                    target.setAttack(source.getAttack());
+                    target.setRelease(source.getRelease());
+                    target.setVolume(source.getVolume());
+                    target.setDurationFactor(source.getDurationFactor());
+                    target.setDelay(source.getDelay());
+                    target.setPan(source.getPan());
+                }
+            }
+            row.refreshStepVisuals();
+        }
     }
 
     private void runSequencerStep() {
@@ -264,31 +375,15 @@ public class ChannelRackController {
     }
 
     public void addTrackFromLibrary(String name, File audioFile) {
-        FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/example/tunesfx/ChannelRackRow.fxml")); // Asegúrate de que la ruta del FXML es correcta, a veces es views/ChannelRackRow.fxml
         try {
-            Parent rowNode = loader.load();
-            ChannelRackRowController rowController = loader.getController();
-
-            // 1. Configurar nombre
-            rowController.setTrackName(name);
-
-            // 2. Cargar el sonido
-            rowController.loadSample(audioFile);
-
-            // 3. Añadir al contenedor visual
-            rackContainer.getChildren().add(rowNode);
-
-            // 4. Registrar controlador
-            rowController.setOnDelete(() -> {
-                SamplePlayer.stopAll(rowController.getSequencerVoiceOwner());
-                SamplePlayer.stopAll(rowController.getPatternVoiceOwner());
-                SamplePlayer.stopAll(rowController.getPreviewVoiceOwner());
-                allRows.remove(rowController);
-                rackContainer.getChildren().remove(rowNode);
-            });
-            allRows.add(rowController);
-
-        } catch (IOException e) {
+            short[] data = AudioFileLoader.loadSample(audioFile);
+            ChannelRackRowController rowController = createRow(new Sample(data));
+            if (rowController != null) {
+                rowController.setTrackName(name);
+                markDirty();
+            }
+        } catch (IOException | UnsupportedAudioFileException e) {
+            System.err.println("Error al cargar el sample en la fila: " + audioFile.getName());
             e.printStackTrace();
         }
     }

@@ -16,6 +16,7 @@ import javafx.scene.image.Image;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyCombination;
+import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
@@ -34,13 +35,17 @@ import javafx.util.StringConverter;
 import org.example.tunesfx.audio.AudioCoordinator;
 import org.example.tunesfx.audio.AudioSettingsDialog;
 import org.example.tunesfx.audio.PlaylistItem;
+import org.example.tunesfx.project.ProjectData;
+import org.example.tunesfx.project.ProjectStorage;
 import org.example.tunesfx.utils.AudioExporter;
 import org.example.tunesfx.utils.GlobalState;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.prefs.Preferences;
 
@@ -56,8 +61,11 @@ public class PrincipalController {
     @FXML private HBox timelineHeader;
     @FXML private VBox trackHeadersContainer;
     @FXML private Pane playlistGridContent;
+    @FXML private MenuButton fileMenu;
+    @FXML private ComboBox<String> projectComboBox;
 
     private Stage rackStage;
+    private ChannelRackController rackController;
     private static final File SAMPLES_DIRECTORY = defaultSamplesDirectory();
     private static final Preferences LIBRARY_PREFERENCES =
             Preferences.userNodeForPackage(PrincipalController.class);
@@ -82,6 +90,13 @@ public class PrincipalController {
     private Timeline songTimeline; // El "reloj" maestro de la Playlist
     private double currentPlayheadX = 0; // Posición X actual del cursor
     private double previousPlayheadX = 0; // Para recordar dónde estábamos antes
+
+    // Persistencia de proyectos
+    private String currentProjectName = "Default";
+    private boolean loadingProject = false;
+    private boolean projectDirty = false;
+    private boolean suppressProjectSelection = false;
+    private Timeline autoSaveTimeline;
 
     // Variables para el diseño de la rejilla
     private final int CELL_WIDTH = 40;   // Ancho de cada celda de tiempo (1 tiempo/beat)
@@ -156,12 +171,16 @@ public class PrincipalController {
         bpmSpinner.valueProperty().addListener((obs, oldVal, newVal) -> {
             if (newVal != null) {
                 GlobalState.setBpm((Double) newVal);
+                markProjectDirty();
             }
         });
 
         // Shortcuts del teclado
         Platform.runLater(() -> {
             Scene scene = btnPlaySong.getScene();
+            if (scene == null) {
+                return;
+            }
             // Atajo: CTRL + S para el Sintetizador
             scene.getAccelerators().put(
                     new KeyCodeCombination(KeyCode.S, KeyCombination.CONTROL_DOWN),
@@ -179,6 +198,7 @@ public class PrincipalController {
         initializeSongTimeline();
         setupPatternListViewContextMenu();
         setupLibrary();
+        setupProjectPersistence();
     }
 
     @FXML
@@ -219,44 +239,52 @@ public class PrincipalController {
 
     @FXML
     public void handleOpenChannelRack(ActionEvent actionEvent) {
-        if (rackStage == null) {
-            try {
-                FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/example/tunesfx/ChannelRackView.fxml"));
-                Pane rackRoot = loader.load();
-                ChannelRackController rackController = loader.getController();
-
-                rackStage = new Stage();
-                setWindowIcon(rackStage);
-                Scene rackScene = new Scene(rackRoot);
-
-
-                String css = this.getClass().getResource("/org/example/tunesfx/styles.css").toExternalForm();
-                rackScene.getStylesheets().add(css);
-
-                rackStage.setOnCloseRequest(e -> rackController.shutdown());
-
-                rackStage.setTitle("Channel Rack");
-//                rackStage.initStyle(StageStyle.UNDECORATED);
-                rackStage.setScene(rackScene);
-                rackStage.setResizable(false);
-                rackStage.setY(150);
-                rackStage.setX(270);
-
-                rackStage.setOnCloseRequest(e -> {
-                    rackController.shutdown();
-                    rackStage = null;
-                });
-                rackStage.show();
-
-            } catch (IOException e) {
-                e.printStackTrace();
-            } catch (NullPointerException e) {
-                System.err.println("No se pudo encontrar el archivo CSS. Revisa el nombre.");
-                e.printStackTrace();
-            }
-        } else {
+        ensureRackLoaded();
+        if (rackStage != null) {
+            rackStage.show();
             rackStage.toFront();
             rackStage.requestFocus();
+        }
+    }
+
+    /**
+     * Carga el Channel Rack una sola vez y lo mantiene vivo (oculto si hace
+     * falta). Así sus filas no se pierden al cerrar la ventana y el proyecto
+     * puede guardarse/restaurarse aunque el usuario no lo tenga abierto.
+     */
+    private void ensureRackLoaded() {
+        if (rackStage != null) {
+            return;
+        }
+        try {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/example/tunesfx/ChannelRackView.fxml"));
+            Pane rackRoot = loader.load();
+            rackController = loader.getController();
+
+            rackStage = new Stage();
+            setWindowIcon(rackStage);
+            Scene rackScene = new Scene(rackRoot);
+
+            String css = this.getClass().getResource("/org/example/tunesfx/styles.css").toExternalForm();
+            rackScene.getStylesheets().add(css);
+
+            rackStage.setTitle("Channel Rack");
+            rackStage.setScene(rackScene);
+            rackStage.setResizable(false);
+            rackStage.setY(150);
+            rackStage.setX(270);
+
+            // Al cerrar la ventana solo la ocultamos: el estado se conserva.
+            rackStage.setOnCloseRequest(e -> {
+                e.consume();
+                rackController.shutdown();
+                rackStage.hide();
+            });
+        } catch (IOException e) {
+            e.printStackTrace();
+        } catch (NullPointerException e) {
+            System.err.println("No se pudo encontrar el archivo CSS. Revisa el nombre.");
+            e.printStackTrace();
         }
     }
 
@@ -307,7 +335,7 @@ public class PrincipalController {
         alert.setTitle("About Hydra");
         alert.setHeaderText("HYDRA");
         alert.setContentText("Step sequencer and synthesizer.\n\n"
-                + "Use Tools to open the Channel Rack or the Synth, and File to export your song.");
+                + "Use Tools to open the Channel Rack or the Synth, and File to switch projects, save, or export your song.");
 
         DialogPane dialogPane = alert.getDialogPane();
         dialogPane.getStyleClass().add("about-dialog");
@@ -316,6 +344,7 @@ public class PrincipalController {
             dialogPane.getStylesheets().add(css.toExternalForm());
         }
         dialogPane.setGraphic(null);
+        applyEnglishDialogButtons(dialogPane);
 
         alert.showAndWait();
     }
@@ -323,6 +352,7 @@ public class PrincipalController {
     public void addPatternFromSample(String patternName) {
         if (!patternListView.getItems().contains(patternName)) {
             patternListView.getItems().add(patternName);
+            markProjectDirty();
         }
     }
 
@@ -376,11 +406,13 @@ public class PrincipalController {
                     String css = this.getClass().getResource("styles.css").toExternalForm();
                     dialogPane.getStylesheets().add(css);
                     dialogPane.getStyleClass().add("my-dialog");
+                    applyEnglishDialogButtons(dialogPane);
                 } catch (Exception ex) {
                 }
                 dialog.showAndWait().ifPresent(newName -> {
                     if (!newName.trim().isEmpty()) {
                         trackLabel.setText(newName);
+                        markProjectDirty();
                     }
                 });
             });
@@ -485,16 +517,27 @@ public class PrincipalController {
             }
         }
 
-        double initialWidth = durationBars * (CELL_WIDTH * BEATS_PER_BAR);
-
         int beatIndex = (int) Math.round(x / CELL_WIDTH);
         if (beatIndex < 0) beatIndex = 0;
-        double snapX = beatIndex * CELL_WIDTH;
 
         int trackIndex = (int) (y / TRACK_HEIGHT);
+
         PlaylistItem item = new PlaylistItem(patternName, beatIndex + 1, trackIndex);
         item.setDurationBars(durationBars);
         songData.add(item);
+
+        renderClip(item);
+        markProjectDirty();
+    }
+
+    /**
+     * Crea el nodo visual de un bloque de la Playlist a partir de su modelo.
+     * Se usa tanto al pintar un bloque nuevo como al restaurar un proyecto.
+     */
+    private void renderClip(PlaylistItem item) {
+        double initialWidth = item.getDurationBars() * (CELL_WIDTH * BEATS_PER_BAR);
+        double snapX = (item.getStartBeat() - 1) * CELL_WIDTH;
+        double snapY = item.getTrackIndex() * TRACK_HEIGHT;
 
         javafx.scene.layout.StackPane clipContainer = new javafx.scene.layout.StackPane();
 
@@ -503,12 +546,12 @@ public class PrincipalController {
         clipContainer.setMaxWidth(initialWidth);
 
         clipContainer.setPrefHeight(TRACK_HEIGHT);
-        clipContainer.setLayoutX(snapX); 
-        clipContainer.setLayoutY(y);
+        clipContainer.setLayoutX(snapX);
+        clipContainer.setLayoutY(snapY);
         clipContainer.setUserData(item);
 
         clipContainer.setStyle("-fx-background-color: #4a4a4a; -fx-background-radius: 4; -fx-border-color: #666666; -fx-border-width: 1;");
-        Label nameLabel = new Label(patternName);
+        Label nameLabel = new Label(item.getPatternName());
         nameLabel.setStyle("-fx-text-fill: white; -fx-font-size: 10px; -fx-font-weight: bold;");
         clipContainer.getChildren().add(nameLabel);
 
@@ -562,7 +605,7 @@ public class PrincipalController {
                     double currentWidth = clipContainer.getPrefWidth();
 
                     int numBeats = (int) Math.round(currentWidth / CELL_WIDTH);
-                    if (numBeats < 1) numBeats = 1; 
+                    if (numBeats < 1) numBeats = 1;
 
                     double snappedWidth = numBeats * CELL_WIDTH;
                     clipContainer.setPrefWidth(snappedWidth);
@@ -590,6 +633,7 @@ public class PrincipalController {
                     item.setStartBeat(finalBeat + 1);
                     item.setTrackIndex(finalRow);
                 }
+                markProjectDirty();
             }
         });
         // --- 5. CLICK DERECHO (Borrar) ---
@@ -597,6 +641,7 @@ public class PrincipalController {
             if (e.getButton() == javafx.scene.input.MouseButton.SECONDARY) {
                 playlistGridContent.getChildren().remove(clipContainer);
                 songData.remove(item);
+                markProjectDirty();
                 e.consume();
             }
         });
@@ -673,6 +718,7 @@ public class PrincipalController {
                 String itemToRemove = cell.getItem();
                 if (itemToRemove != null) {
                     patternListView.getItems().remove(itemToRemove);
+                    markProjectDirty();
                 }
             });
 
@@ -970,6 +1016,7 @@ public class PrincipalController {
         alert.setHeaderText(header);
         alert.setContentText(content);
         alert.getDialogPane().setGraphic(null);
+        applyEnglishDialogButtons(alert.getDialogPane());
         alert.showAndWait();
     }
 
@@ -990,6 +1037,551 @@ public class PrincipalController {
         }
     }
 
+    // =====================================================================
+    // PROYECTOS: guardado, carga, autoguardado y selector
+    // =====================================================================
+
+    private void setupProjectPersistence() {
+        if (projectComboBox != null) {
+            projectComboBox.setEditable(false);
+            projectComboBox.setOnAction(e -> {
+                if (suppressProjectSelection || loadingProject) {
+                    return;
+                }
+                String selected = projectComboBox.getValue();
+                if (selected != null && !selected.equals(currentProjectName)) {
+                    switchProject(selected);
+                }
+            });
+            setupProjectComboBoxCellFactory();
+        }
+
+        // Autoguardado periódico: si hubo cambios, se escribe el proyecto.
+        autoSaveTimeline = new Timeline(new KeyFrame(Duration.seconds(20), e -> saveProjectIfDirty()));
+        autoSaveTimeline.setCycleCount(Animation.INDEFINITE);
+        autoSaveTimeline.play();
+
+        Platform.runLater(this::loadStartupProject);
+    }
+
+    /**
+     * Añade un menú contextual a cada proyecto del desplegable para poder
+     * borrarlo con clic derecho.
+     */
+    private void setupProjectComboBoxCellFactory() {
+        projectComboBox.setCellFactory(list -> {
+            ListCell<String> cell = new ListCell<>() {
+                @Override
+                protected void updateItem(String item, boolean empty) {
+                    super.updateItem(item, empty);
+                    setText(empty ? null : item);
+                }
+            };
+
+            ContextMenu menu = new ContextMenu();
+            MenuItem deleteItem = new MenuItem("Delete project...");
+            deleteItem.getStyleClass().add("project-delete-item");
+            // El nombre se guarda al abrir el menú: la celda puede reciclarse
+            // si el desplegable se cierra antes de pulsar la opción.
+            deleteItem.setOnAction(e -> {
+                if (deleteItem.getUserData() instanceof String name) {
+                    deleteProject(name);
+                }
+            });
+            menu.getItems().add(deleteItem);
+
+            // El ListView del ComboBox selecciona con clic derecho igual que
+            // con clic izquierdo; se consume antes de que cambie el proyecto.
+            cell.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
+                if (isContextClick(event)) {
+                    event.consume();
+                }
+            });
+            cell.addEventFilter(MouseEvent.MOUSE_RELEASED, event -> {
+                if (isContextClick(event)) {
+                    showProjectDeleteMenu(cell, menu, deleteItem,
+                            event.getScreenX(), event.getScreenY());
+                    event.consume();
+                }
+            });
+            cell.addEventFilter(MouseEvent.MOUSE_CLICKED, event -> {
+                if (isContextClick(event)) {
+                    event.consume();
+                }
+            });
+            // Soporte para el evento de menú contextual (macOS/teclado).
+            cell.setOnContextMenuRequested(event -> {
+                showProjectDeleteMenu(cell, menu, deleteItem,
+                        event.getScreenX(), event.getScreenY());
+                event.consume();
+            });
+
+            return cell;
+        });
+    }
+
+    private static boolean isContextClick(MouseEvent event) {
+        if (event.getButton() == MouseButton.SECONDARY) {
+            return true;
+        }
+        // En macOS el clic derecho puede llegar como primario + Ctrl.
+        return event.getButton() == MouseButton.PRIMARY
+                && event.isControlDown()
+                && System.getProperty("os.name", "").toLowerCase().contains("mac");
+    }
+
+    private void showProjectDeleteMenu(ListCell<String> cell, ContextMenu menu,
+                                       MenuItem deleteItem, double screenX, double screenY) {
+        String name = cell.getItem();
+        if (name == null || cell.isEmpty() || menu.isShowing()) {
+            return;
+        }
+        deleteItem.setUserData(name);
+        deleteItem.setText("Delete \"" + name + "\"...");
+        // Se ancla al combo (no a la celda) para que el menú no se cierre si
+        // el desplegable se oculta al abrirse el contextual.
+        menu.show(projectComboBox, screenX, screenY);
+    }
+
+    private void loadStartupProject() {
+        List<String> names = ProjectStorage.listProjectNames();
+        String lastName = ProjectStorage.readLastProjectName();
+        String target = null;
+        if (lastName != null && names.contains(lastName)) {
+            target = lastName;
+        } else if (!names.isEmpty()) {
+            target = names.get(0);
+        }
+
+        if (target == null) {
+            currentProjectName = "Default";
+            restoreProject(new ProjectData());
+            refreshProjectComboBox();
+            saveCurrentProjectNow();
+            return;
+        }
+
+        try {
+            ProjectData data = ProjectStorage.load(ProjectStorage.fileForName(target));
+            currentProjectName = target;
+            restoreProject(data);
+            projectDirty = false;
+            ProjectStorage.writeLastProjectName(currentProjectName);
+            refreshProjectComboBox();
+            updateWindowTitle();
+        } catch (IOException ex) {
+            ex.printStackTrace();
+            currentProjectName = target;
+            restoreProject(new ProjectData());
+            refreshProjectComboBox();
+            showProjectError("Could not open project \"" + target + "\".\n" + ex.getMessage());
+        }
+    }
+
+    private void switchProject(String name) {
+        if (name == null || name.equals(currentProjectName)) {
+            return;
+        }
+
+        // Nunca se pierde el proyecto actual: se guarda antes de cambiar.
+        saveCurrentProjectNow();
+
+        File file = ProjectStorage.fileForName(name);
+        if (!file.isFile()) {
+            refreshProjectComboBox();
+            return;
+        }
+
+        try {
+            ProjectData data = ProjectStorage.load(file);
+            currentProjectName = name;
+            restoreProject(data);
+            projectDirty = false;
+            ProjectStorage.writeLastProjectName(currentProjectName);
+            refreshProjectComboBox();
+            updateWindowTitle();
+        } catch (IOException ex) {
+            ex.printStackTrace();
+            showProjectError("Could not open project \"" + name + "\".\n" + ex.getMessage());
+            refreshProjectComboBox();
+        }
+    }
+
+    @FXML
+    private void handleNewProject(ActionEvent event) {
+        TextInputDialog dialog = new TextInputDialog("New project");
+        dialog.setTitle("New project");
+        dialog.setHeaderText(null);
+        dialog.setContentText("Project name:");
+        dialog.setGraphic(null);
+        styleProjectDialog(dialog);
+
+        dialog.showAndWait().ifPresent(raw -> {
+            String name = raw == null ? "" : raw.trim();
+            if (!ProjectStorage.isValidProjectName(name)) {
+                showProjectError("Invalid project name. Avoid these characters: \\ / : * ? \" < > |");
+                return;
+            }
+            if (ProjectStorage.listProjectNames().stream().anyMatch(n -> n.equalsIgnoreCase(name))) {
+                showProjectError("A project named \"" + name + "\" already exists.");
+                return;
+            }
+
+            saveCurrentProjectNow();
+            currentProjectName = name;
+            restoreProject(new ProjectData());
+            projectDirty = true;
+            saveCurrentProjectNow();
+            refreshProjectComboBox();
+            updateWindowTitle();
+        });
+    }
+
+    @FXML
+    private void handleSaveProject(ActionEvent event) {
+        saveCurrentProjectNow();
+    }
+
+    @FXML
+    private void handleDeleteCurrentProject(ActionEvent event) {
+        deleteProject(currentProjectName);
+    }
+
+    /**
+     * Pide confirmación y borra un proyecto del disco.
+     */
+    private void deleteProject(String name) {
+        if (name == null || name.isBlank()) {
+            return;
+        }
+
+        File file = ProjectStorage.fileForName(name);
+        if (!file.isFile()) {
+            refreshProjectComboBox();
+            return;
+        }
+
+        boolean isCurrent = name.equals(currentProjectName);
+        // Se cierran los desplegables para que el aviso modal se vea limpio.
+        if (projectComboBox != null) {
+            projectComboBox.hide();
+        }
+        if (fileMenu != null) {
+            fileMenu.hide();
+        }
+        if (!confirmDeleteProject(name, isCurrent)) {
+            return;
+        }
+
+        performDeleteProject(name);
+    }
+
+    private boolean confirmDeleteProject(String name, boolean isCurrent) {
+        ButtonType deleteButton = new ButtonType("Delete", ButtonBar.ButtonData.OK_DONE);
+
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+        alert.setTitle("Delete project");
+        alert.setHeaderText("Delete project \"" + name + "\"?");
+        alert.setGraphic(null);
+
+        StringBuilder content = new StringBuilder(
+                "This will permanently delete the project and all of its samples.\n"
+                        + "This action cannot be undone.");
+        if (isCurrent) {
+            content.append("\n\n");
+            content.append(hasOtherProject(name)
+                    ? "This project is currently open. The app will switch to another project."
+                    : "This is the only project. A new empty project will be created.");
+        }
+        alert.setContentText(content.toString());
+
+        alert.getButtonTypes().setAll(ButtonType.CANCEL, deleteButton);
+        alert.getDialogPane().setGraphic(null);
+
+        // La opción segura (Cancel) es la predeterminada.
+        if (alert.getDialogPane().lookupButton(ButtonType.CANCEL) instanceof Button cancelButton) {
+            cancelButton.setDefaultButton(true);
+        }
+        if (alert.getDialogPane().lookupButton(deleteButton) instanceof Button dangerButton) {
+            dangerButton.setDefaultButton(false);
+            dangerButton.setStyle("-fx-text-fill: #ff5555;");
+        }
+
+        styleProjectDialog(alert);
+        return alert.showAndWait().filter(deleteButton::equals).isPresent();
+    }
+
+    private boolean hasOtherProject(String name) {
+        return ProjectStorage.listProjectNames().stream().anyMatch(n -> !n.equals(name));
+    }
+
+    /**
+     * Borra el archivo del proyecto. Si es el que está abierto, primero se
+     * cambia a otro (o se crea uno vacío) para que el autoguardado no lo
+     * vuelva a crear.
+     */
+    private void performDeleteProject(String name) {
+        File file = ProjectStorage.fileForName(name);
+        boolean isCurrent = name.equals(currentProjectName);
+
+        if (isCurrent) {
+            List<String> others = ProjectStorage.listProjectNames().stream()
+                    .filter(n -> !n.equals(name))
+                    .toList();
+
+            if (!others.isEmpty()) {
+                switchProject(others.get(0));
+                // Si el cambio falló, no se borra nada.
+                if (name.equals(currentProjectName)) {
+                    return;
+                }
+            } else {
+                String freshName = createUntitledProjectName();
+                currentProjectName = freshName;
+                restoreProject(new ProjectData());
+                projectDirty = false;
+                saveCurrentProjectNow();
+            }
+        }
+
+        try {
+            Files.deleteIfExists(file.toPath());
+        } catch (IOException ex) {
+            ex.printStackTrace();
+            showProjectError("Could not delete project \"" + name + "\".\n" + ex.getMessage());
+            refreshProjectComboBox();
+            return;
+        }
+
+        if (name.equals(ProjectStorage.readLastProjectName())) {
+            ProjectStorage.writeLastProjectName(currentProjectName);
+        }
+
+        refreshProjectComboBox();
+        updateWindowTitle();
+    }
+
+    private String createUntitledProjectName() {
+        String base = "Untitled";
+        String candidate = base;
+        int counter = 2;
+        while (ProjectStorage.fileForName(candidate).exists()) {
+            candidate = base + " " + counter++;
+        }
+        return candidate;
+    }
+
+    public void markProjectDirty() {
+        if (!loadingProject) {
+            projectDirty = true;
+        }
+    }
+
+    /**
+     * Guarda el proyecto actual. Es seguro llamarlo varias veces: se usa en el
+     * autoguardado, al cambiar de proyecto, al cerrar y desde FILE > Save.
+     */
+    public void saveCurrentProjectNow() {
+        if (loadingProject) {
+            return;
+        }
+
+        String name = currentProjectName == null || currentProjectName.isBlank()
+                ? "Default"
+                : currentProjectName;
+
+        try {
+            ProjectStorage.save(ProjectStorage.fileForName(name), captureProject());
+            projectDirty = false;
+            ProjectStorage.writeLastProjectName(name);
+            updateWindowTitle();
+        } catch (IOException ex) {
+            System.err.println("Could not save project: " + ex.getMessage());
+            ex.printStackTrace();
+        }
+    }
+
+    private void saveProjectIfDirty() {
+        if (projectDirty) {
+            saveCurrentProjectNow();
+        }
+    }
+
+    /**
+     * Guarda solo si hay cambios pendientes. Se usa al cerrar la ventana para
+     * no recomprimir samples que ya están a salvo.
+     */
+    public void saveProjectIfDirtyNow() {
+        if (!loadingProject) {
+            saveProjectIfDirty();
+        }
+    }
+
+    private ProjectData captureProject() {
+        ProjectData data = new ProjectData();
+        data.bpm = GlobalState.getBpm();
+
+        for (Object pattern : patternListView.getItems()) {
+            if (pattern != null) {
+                data.patterns.add(String.valueOf(pattern));
+            }
+        }
+
+        for (javafx.scene.Node node : trackHeadersContainer.getChildren()) {
+            if (node instanceof Label label) {
+                data.playlistTracks.add(label.getText());
+            }
+        }
+
+        for (PlaylistItem item : songData) {
+            ProjectData.ClipData clip = new ProjectData.ClipData();
+            clip.patternName = item.getPatternName();
+            clip.startBeat = item.getStartBeat();
+            clip.trackIndex = item.getTrackIndex();
+            clip.durationBars = item.getDurationBars();
+            data.clips.add(clip);
+        }
+
+        ChannelRackController rack = GlobalState.getChannelRackController();
+        if (rack != null) {
+            data.rows = rack.captureRows();
+        }
+        return data;
+    }
+
+    private void restoreProject(ProjectData data) {
+        loadingProject = true;
+        try {
+            if (songTimeline != null && songTimeline.getStatus() == Animation.Status.RUNNING) {
+                handleStopSong();
+            }
+
+            double bpm = data.bpm > 0 ? data.bpm : 120.0;
+            bpm = Math.max(MIN_BPM, Math.min(MAX_BPM, bpm));
+            bpmSpinner.getValueFactory().setValue(bpm);
+            GlobalState.setBpm(bpm);
+
+            patternListView.getItems().clear();
+            for (String pattern : data.patterns) {
+                if (pattern != null && !pattern.isBlank() && !patternListView.getItems().contains(pattern)) {
+                    patternListView.getItems().add(pattern);
+                }
+            }
+
+            songData.clear();
+            clearClipNodes();
+            for (ProjectData.ClipData clip : data.clips) {
+                if (clip == null || clip.patternName == null || clip.patternName.isBlank()) {
+                    continue;
+                }
+                if (!patternListView.getItems().contains(clip.patternName)) {
+                    patternListView.getItems().add(clip.patternName);
+                }
+                PlaylistItem item = new PlaylistItem(clip.patternName,
+                        Math.max(1, clip.startBeat), Math.max(0, clip.trackIndex));
+                item.setDurationBars(clip.durationBars > 0 ? clip.durationBars : 1.0);
+                songData.add(item);
+                renderClip(item);
+            }
+
+            int trackCount = Math.min(data.playlistTracks.size(),
+                    trackHeadersContainer.getChildren().size());
+            for (int i = 0; i < trackCount; i++) {
+                if (trackHeadersContainer.getChildren().get(i) instanceof Label label) {
+                    String name = data.playlistTracks.get(i);
+                    if (name != null && !name.isBlank()) {
+                        label.setText(name);
+                    }
+                }
+            }
+
+            ensureRackLoaded();
+            ChannelRackController rack = GlobalState.getChannelRackController();
+            if (rack != null) {
+                rack.restoreRows(data.rows);
+            }
+        } finally {
+            loadingProject = false;
+        }
+    }
+
+    private void clearClipNodes() {
+        playlistGridContent.getChildren().removeIf(node -> node.getUserData() instanceof PlaylistItem);
+    }
+
+    private void refreshProjectComboBox() {
+        if (projectComboBox == null) {
+            return;
+        }
+        suppressProjectSelection = true;
+        try {
+            List<String> names = ProjectStorage.listProjectNames();
+            if (!names.contains(currentProjectName)) {
+                names.add(currentProjectName);
+            }
+            Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
+            projectComboBox.getItems().setAll(names);
+            projectComboBox.setValue(currentProjectName);
+        } finally {
+            suppressProjectSelection = false;
+        }
+    }
+
+    private void updateWindowTitle() {
+        if (btnPlaySong == null || btnPlaySong.getScene() == null) {
+            return;
+        }
+        if (btnPlaySong.getScene().getWindow() instanceof Stage stage) {
+            stage.setTitle("Hydra - " + currentProjectName);
+        }
+    }
+
+    private void styleProjectDialog(Dialog<?> dialog) {
+        try {
+            DialogPane pane = dialog.getDialogPane();
+            // Misma apariencia oscura que el diálogo About: si no se aplica,
+            // el encabezado queda con texto blanco sobre fondo claro.
+            if (!pane.getStyleClass().contains("about-dialog")) {
+                pane.getStyleClass().add("about-dialog");
+            }
+            java.net.URL css = getClass().getResource("/org/example/tunesfx/styles.css");
+            if (css != null) {
+                pane.getStylesheets().add(css.toExternalForm());
+            }
+            applyEnglishDialogButtons(pane);
+        } catch (RuntimeException ignored) {
+            // El diálogo funciona igual sin estilos.
+        }
+    }
+
+    /**
+     * Los botones estándar de JavaFX se traducen según el idioma del sistema.
+     * Se fuerzan a inglés para que todos los diálogos de la app sean coherentes.
+     */
+    private void applyEnglishDialogButtons(DialogPane pane) {
+        for (ButtonType type : pane.getButtonTypes()) {
+            if (!(pane.lookupButton(type) instanceof Button button)) {
+                continue;
+            }
+            if (type.getButtonData() == ButtonBar.ButtonData.CANCEL_CLOSE) {
+                button.setText("Cancel");
+            } else if (type.getButtonData() == ButtonBar.ButtonData.OK_DONE
+                    && !"Delete".equals(button.getText())) {
+                button.setText("Accept");
+            }
+        }
+    }
+
+    private void showProjectError(String message) {
+        Alert alert = new Alert(Alert.AlertType.ERROR);
+        alert.setTitle("Hydra");
+        alert.setHeaderText("Project error");
+        alert.setContentText(message);
+        alert.getDialogPane().setGraphic(null);
+        styleProjectDialog(alert);
+        alert.showAndWait();
+    }
+
     private void setWindowIcon(Stage stage) {
         try {
             Image icon = new Image(getClass().getResourceAsStream("/images/logo.png"));
@@ -1000,6 +1592,7 @@ public class PrincipalController {
     }
 
     public void salir(ActionEvent actionEvent) {
+        saveCurrentProjectNow();
         System.exit(0);
     }
 }
