@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Pane?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane prefHeight="720.0" prefWidth="1180.0" styleClass="piano-roll-root" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1" fx:controller="org.example.tunesfx.controller.PianoRollController">
+    <top>
+        <HBox alignment="CENTER_LEFT" spacing="10" styleClass="piano-roll-toolbar">
+            <children>
+                <Label fx:id="titleLabel" styleClass="piano-roll-title" text="Piano Roll" />
+                <Region HBox.hgrow="ALWAYS" />
+                <Label styleClass="piano-roll-hint" text="Left click / drag: draw  |  Right click: delete" />
+                <Button fx:id="previewButton" mnemonicParsing="false" onAction="#handleTogglePreview" styleClass="piano-roll-button" text="Play" />
+                <Button mnemonicParsing="false" onAction="#handleClear" styleClass="piano-roll-button" text="Clear" />
+                <Button mnemonicParsing="false" onAction="#handleApplyAndClose" styleClass="piano-roll-button-accent" text="Apply &amp; Close" />
+            </children>
+        </HBox>
+    </top>
+    <center>
+        <HBox>
+            <children>
+                <VBox fx:id="pianoKeys" spacing="0" styleClass="piano-roll-keys" />
+                <ScrollPane fitToHeight="true" fitToWidth="false" hbarPolicy="AS_NEEDED" styleClass="piano-roll-scroll" vbarPolicy="NEVER" HBox.hgrow="ALWAYS">
+                    <content>
+                        <VBox styleClass="piano-roll-content">
+                            <children>
+                                <Pane fx:id="gridPane" styleClass="piano-roll-grid" />
+                                <VBox minHeight="110.0" styleClass="piano-roll-velocity-lane" VBox.vgrow="ALWAYS">
+                                    <children>
+                                        <Label styleClass="piano-roll-velocity-title" text="Velocity" />
+                                        <Pane fx:id="velocityPane" styleClass="piano-roll-velocity-pane" VBox.vgrow="ALWAYS" />
+                                    </children>
+                                </VBox>
+                            </children>
+                        </VBox>
+                    </content>
+                </ScrollPane>
+            </children>
+        </HBox>
+    </center>
+    <bottom>
+        <Label fx:id="statusLabel" maxWidth="1.7976931348623157E308" styleClass="piano-roll-status" text="0 notes" />
+    </bottom>
+</BorderPane>
