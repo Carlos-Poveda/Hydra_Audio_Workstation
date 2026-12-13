@@ -101,6 +101,7 @@
                         </CustomMenuItem>
                         <SeparatorMenuItem />
                         <MenuItem text="New project..." onAction="#handleNewProject" styleClass="app-menu-item" />
+                        <MenuItem text="Rename current project..." onAction="#handleRenameCurrentProject" styleClass="app-menu-item" />
                         <MenuItem text="Save project now" onAction="#handleSaveProject" styleClass="app-menu-item" />
                         <MenuItem text="Export WAV..." onAction="#handleExportWav" styleClass="app-menu-item" />
                         <MenuItem text="Delete current project..." onAction="#handleDeleteCurrentProject" styleClass="project-delete-item" />

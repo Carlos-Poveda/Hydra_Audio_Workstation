@@ -15,6 +15,7 @@ import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.util.Duration;
+import org.example.tunesfx.audio.PianoRollNote;
 import org.example.tunesfx.audio.Sample;
 import org.example.tunesfx.audio.SampleBank;
 import org.example.tunesfx.audio.SamplePlayer;
@@ -28,6 +29,8 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 public class ChannelRackController {
 
@@ -118,6 +121,7 @@ public class ChannelRackController {
             ChannelRackRowController rowController = loader.getController();
             rowController.setSample(sample);
             rowController.setOnDelete(() -> {
+                rowController.closePianoRoll();
                 SamplePlayer.stopAll(rowController.getSequencerVoiceOwner());
                 SamplePlayer.stopAll(rowController.getPatternVoiceOwner());
                 SamplePlayer.stopAll(rowController.getPreviewVoiceOwner());
@@ -178,6 +182,9 @@ public class ChannelRackController {
                 }
                 data.steps[i] = copy;
             }
+
+            data.pianoRollEnabled = row.hasPianoRoll();
+            data.pianoRollNotes = row.getPianoRollNotes();
             result.add(data);
         }
         return result;
@@ -231,6 +238,7 @@ public class ChannelRackController {
                     target.setPan(source.getPan());
                 }
             }
+            row.restorePianoRoll(data.pianoRollNotes, data.pianoRollEnabled);
             row.refreshStepVisuals();
         }
     }
@@ -268,6 +276,12 @@ public class ChannelRackController {
             if (currentStep == 0 && prevStep > 0) row.clearPlayhead(prevStep);
 
             row.setPlayhead(currentStep);
+
+            if (row.hasPianoRoll()) {
+                row.playPianoRollNotesAt(currentStep, stepDuration,
+                        row.getSequencerVoiceOwner());
+                continue;
+            }
 
             StepData stepData = row.getStepData(currentStep);
             if (stepData != null && stepData.isActive()) {
@@ -309,14 +323,30 @@ public class ChannelRackController {
 
     // Busca una fila por nombre y reproduce su sample (como un One-Shot)
     public void playSoundByName(String rowName) {
+        playSoundByName(rowName, 0.0);
+    }
+
+    /**
+     * Reproduce un patrón empezando en un punto concreto, medido en pasos
+     * (1 paso = 1/4 de tiempo). Se usa al hacer clic en la Playlist para que
+     * un bloque que ya había empezado continúe desde la posición elegida.
+     */
+    public void playSoundByName(String rowName, double offsetSteps) {
         for (ChannelRackRowController row : allRows) {
 
             if (row.getTrackName().equals(rowName)) {
-                schedulePatternPlayback(row);
+                schedulePatternPlayback(row, Math.max(0.0, offsetSteps));
                 return;
             }
         }
         System.out.println("No se encontró la pista: " + rowName);
+    }
+
+    /** Detiene todos los patrones de la Playlist sin tocar el secuenciador. */
+    public void stopAllPatternPlayback() {
+        for (ChannelRackRowController row : allRows) {
+            stopPatternPlayback(row);
+        }
     }
 
     // Busca una fila por nombre y detiene su reproducción
@@ -329,7 +359,7 @@ public class ChannelRackController {
         }
     }
 
-    private void schedulePatternPlayback(ChannelRackRowController row) {
+    private void schedulePatternPlayback(ChannelRackRowController row, double offsetSteps) {
         double bpm = GlobalState.getBpm();
         double stepDurationMillis = (60000.0 / bpm) / 4.0;
         Sample sample = row.getSample();
@@ -339,10 +369,54 @@ public class ChannelRackController {
         activeSchedulers.put(row, rowTransitions);
         Object voiceOwner = row.getPatternVoiceOwner();
 
+        if (row.hasPianoRoll()) {
+            // Piano-roll patterns can have several notes at the same step
+            // (chords), so notes are grouped by their start step.
+            Map<Integer, List<PianoRollNote>> notesByStep = new TreeMap<>();
+            for (PianoRollNote note : row.getPianoRollNotes()) {
+                if (note.getStartStep() < 0 || note.getStartStep() >= row.getStepCount()) {
+                    continue;
+                }
+                notesByStep.computeIfAbsent(note.getStartStep(), key -> new ArrayList<>())
+                        .add(note);
+            }
+
+            for (Map.Entry<Integer, List<PianoRollNote>> entry : notesByStep.entrySet()) {
+                int step = entry.getKey();
+                double stepsFromOffset = step - offsetSteps;
+                if (stepsFromOffset < -1e-9) {
+                    continue;
+                }
+                double delay = Math.max(0.0, stepsFromOffset) * stepDurationMillis;
+                PauseTransition scheduler = new PauseTransition(Duration.millis(delay));
+                rowTransitions.add(scheduler);
+
+                final List<PianoRollNote> notesAtStep = entry.getValue();
+                scheduler.setOnFinished(e -> {
+                    if (row.isMono()) {
+                        SamplePlayer.stopAll(voiceOwner);
+                    }
+                    for (PianoRollNote note : notesAtStep) {
+                        SamplePlayer.playStep(sample,
+                                row.buildPianoRollStepData(note, stepDurationMillis),
+                                stepDurationMillis, voiceOwner);
+                    }
+                    rowTransitions.remove(scheduler);
+                });
+                scheduler.play();
+            }
+            return;
+        }
+
         for (int i = 0; i < row.getStepCount(); i++) {
             StepData stepData = row.getCombinedStepData(i);
             if (stepData != null && stepData.isActive()) {
-                double delay = i * stepDurationMillis;
+                // Los pasos anteriores al punto de entrada ya han pasado.
+                double stepsFromOffset = i - offsetSteps;
+                if (stepsFromOffset < -1e-9) {
+                    continue;
+                }
+                double delay = Math.max(0.0, stepsFromOffset) * stepDurationMillis;
                 PauseTransition scheduler = new PauseTransition(Duration.millis(delay));
 
                 rowTransitions.add(scheduler); // <--- REGISTRAMOS

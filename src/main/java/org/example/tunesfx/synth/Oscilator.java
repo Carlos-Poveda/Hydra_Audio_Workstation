@@ -21,6 +21,9 @@ public class Oscilator extends HBox {
     private static final int MAX_VOICES = 7;
     private int activeVoices = 1;
     private double detuneAmount = 0.0; // 0.0 a 0.5 (aprox medio semitono)
+    private Chord chord = Chord.OFF;
+    // Se cachea para no reservar memoria en el hilo de audio en cada muestra.
+    private int chordVoiceCount = 1;
 
     // Usamos double para mayor precisión en la afinación (microtonalidad para unison)
     private double[] voiceIndices = new double[MAX_VOICES];
@@ -161,6 +164,19 @@ public class Oscilator extends HBox {
         return muted;
     }
 
+    /**
+     * Activa el modo Chord en este oscilador. Con OFF vuelve al Unison normal.
+     */
+    public void setChord(Chord chord) {
+        this.chord = chord == null ? Chord.OFF : chord;
+        this.chordVoiceCount = Math.min(this.chord.getIntervals().length, MAX_VOICES);
+        recalculateVoices();
+    }
+
+    public Chord getChord() {
+        return chord;
+    }
+
     public void resetPhase() {
         // Reiniciamos todas las voces a fase 0
         Arrays.fill(voiceIndices, 0.0);
@@ -172,8 +188,9 @@ public class Oscilator extends HBox {
         double totalSample = 0;
         float[] table = waveTable.getSamples();
         int tableSize = WaveTable.SIZE;
+        int voices = getVoiceCount();
 
-        for (int i = 0; i < activeVoices; i++) {
+        for (int i = 0; i < voices; i++) {
             // Obtenemos el índice actual (casteamos a int para leer el array)
             int index = (int) voiceIndices[i];
 
@@ -189,10 +206,10 @@ public class Oscilator extends HBox {
             }
         }
 
-        // Normalización: las voces del unison están desafinadas entre sí, así
-        // que suman energía de forma incoherente. Dividir por la raíz del
-        // número de voces mantiene la energía estable sin comerse el unison.
-        double divisor = Math.sqrt(activeVoices > 0 ? activeVoices : 1);
+        // Normalización: dividir por la raíz del número de voces mantiene la
+        // energía estable tanto en Unison (voces desafinadas) como en Chord
+        // (notas distintas), sin comerse la mezcla.
+        double divisor = Math.sqrt(voices);
         double normalizedSample = totalSample / divisor;
 
         return normalizedSample * getVolumenMultiplier() * keyTrackGain;
@@ -215,7 +232,8 @@ public class Oscilator extends HBox {
     }
 
     /**
-     * Calcula los pasos (velocidad) de cada voz del Unison
+     * Calcula los pasos (velocidad) de cada voz. En modo Chord las voces
+     * suenan a los intervalos del acorde; en modo normal se usa el Unison.
      */
     private void recalculateVoices() {
         double baseRate = (double) WaveTable.SIZE / Sintetizador.AudioInfo.SAMPLE_RATE;
@@ -226,6 +244,17 @@ public class Oscilator extends HBox {
         updateKeyTrackGain(baseFreqWithTone);
 
         double soundingFreq = baseFreqWithTone * pitchModulation;
+
+        // Modo Chord: cada voz toca una nota del acorde. Sustituye al Unison.
+        if (chord != Chord.OFF) {
+            int[] intervals = chord.getIntervals();
+            int voices = Math.min(intervals.length, MAX_VOICES);
+            for (int i = 0; i < voices; i++) {
+                double chordFreq = soundingFreq * Math.pow(2.0, intervals[i] / 12.0);
+                voiceStepSizes[i] = chordFreq * baseRate;
+            }
+            return;
+        }
 
         // Si solo hay 1 voz, es la frecuencia pura
         if (activeVoices == 1) {
@@ -246,6 +275,14 @@ public class Oscilator extends HBox {
             double detunedFreq = soundingFreq * detuneMultiplier;
             voiceStepSizes[i] = detunedFreq * baseRate;
         }
+    }
+
+    /** Número de voces que están sonando ahora mismo. */
+    private int getVoiceCount() {
+        if (chord != Chord.OFF) {
+            return chordVoiceCount;
+        }
+        return Math.max(1, Math.min(MAX_VOICES, activeVoices));
     }
 
     // --- Getters y Setters ---

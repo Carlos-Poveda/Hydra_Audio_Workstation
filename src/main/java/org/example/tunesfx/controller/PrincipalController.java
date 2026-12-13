@@ -195,6 +195,7 @@ public class PrincipalController {
         setupPlaylist();
         setupPlaylistCornerClip();
         enablePatternPainting();
+        setupTimelineSeeking();
         initializeSongTimeline();
         setupPatternListViewContextMenu();
         setupLibrary();
@@ -305,6 +306,7 @@ public class PrincipalController {
     private void handleStopSong() {
         if (songTimeline != null) {
             songTimeline.stop();
+            stopPatternPlayback();
             currentPlayheadX = 0;
             previousPlayheadX = 0;
             playheadLine.setStartX(0);
@@ -469,6 +471,23 @@ public class PrincipalController {
         playlistScrollPane.setClip(clip);
     }
 
+    /**
+     * Clic sobre la regla de tiempos: coloca ahí la línea roja y empieza a
+     * reproducir desde ese punto. La regla está en el mismo GridPane que la
+     * rejilla, así que su X coincide con la posición real de la Playlist.
+     */
+    private void setupTimelineSeeking() {
+        timelineHeader.setCursor(javafx.scene.Cursor.CROSSHAIR);
+        Tooltip.install(timelineHeader, new Tooltip("Click to play from here"));
+        timelineHeader.setOnMousePressed(event -> {
+            if (event.getButton() != MouseButton.PRIMARY) {
+                return;
+            }
+            seekTo(event.getX());
+            event.consume();
+        });
+    }
+
     private void enablePatternPainting() {
         playlistGridContent.setOnMousePressed(event -> {
             if (event.getButton() != javafx.scene.input.MouseButton.PRIMARY) return;
@@ -498,10 +517,71 @@ public class PrincipalController {
                     double snapX = beatIndex * CELL_WIDTH;
                     double snapY = rowIndex * TRACK_HEIGHT;
                     createClip(selectedPattern, snapX, snapY);
+                } else {
+                    // Sin patrón seleccionado, un clic en la rejilla también
+                    // sirve para saltar a ese punto de la canción.
+                    seekTo(gridPressedX);
                 }
             }
             gridPressed = false;
         });
+    }
+
+    /**
+     * Mueve el cursor a la posición indicada y reproduce la canción desde ahí.
+     * Si el punto cae dentro de un bloque, el patrón continúa desde el paso
+     * correspondiente en lugar de empezar desde el principio.
+     */
+    private void seekTo(double x) {
+        if (playheadLine == null) {
+            return;
+        }
+
+        double totalWidth = NUM_BEATS * CELL_WIDTH;
+        double seekX = Math.max(0.0, Math.min(totalWidth - 0.001, x));
+
+        stopPatternPlayback();
+        currentPlayheadX = seekX;
+        previousPlayheadX = seekX;
+        playheadLine.setStartX(seekX);
+        playheadLine.setEndX(seekX);
+
+        startPatternsAt(seekX);
+
+        if (songTimeline == null) {
+            initializeSongTimeline();
+        }
+        if (songTimeline.getStatus() != Animation.Status.RUNNING) {
+            songTimeline.play();
+            setSongPlaying(true);
+        }
+    }
+
+    /** Arranca los bloques que están sonando en la posición indicada. */
+    private void startPatternsAt(double x) {
+        ChannelRackController rack = GlobalState.getChannelRackController();
+        if (rack == null) {
+            return;
+        }
+
+        for (PlaylistItem item : songData) {
+            double startX = (item.getStartBeat() - 1) * CELL_WIDTH;
+            double endX = startX + (item.getDurationBars() * CELL_WIDTH * BEATS_PER_BAR);
+            // En el inicio exacto lo deja al siguiente tick, para no dispararlo
+            // dos veces (la colisión normal también lo detecta).
+            if (x > startX && x < endX) {
+                double offsetBeats = (x - startX) / CELL_WIDTH;
+                rack.playSoundByName(item.getPatternName(),
+                        offsetBeats * BEATS_PER_BAR);
+            }
+        }
+    }
+
+    private void stopPatternPlayback() {
+        ChannelRackController rack = GlobalState.getChannelRackController();
+        if (rack != null) {
+            rack.stopAllPatternPlayback();
+        }
     }
 
     private void createClip(String patternName, double x, double y) {
@@ -1053,7 +1133,6 @@ public class PrincipalController {
                     switchProject(selected);
                 }
             });
-            setupProjectComboBoxCellFactory();
         }
 
         // Autoguardado periódico: si hubo cambios, se escribe el proyecto.
@@ -1062,85 +1141,6 @@ public class PrincipalController {
         autoSaveTimeline.play();
 
         Platform.runLater(this::loadStartupProject);
-    }
-
-    /**
-     * Añade un menú contextual a cada proyecto del desplegable para poder
-     * borrarlo con clic derecho.
-     */
-    private void setupProjectComboBoxCellFactory() {
-        projectComboBox.setCellFactory(list -> {
-            ListCell<String> cell = new ListCell<>() {
-                @Override
-                protected void updateItem(String item, boolean empty) {
-                    super.updateItem(item, empty);
-                    setText(empty ? null : item);
-                }
-            };
-
-            ContextMenu menu = new ContextMenu();
-            MenuItem deleteItem = new MenuItem("Delete project...");
-            deleteItem.getStyleClass().add("project-delete-item");
-            // El nombre se guarda al abrir el menú: la celda puede reciclarse
-            // si el desplegable se cierra antes de pulsar la opción.
-            deleteItem.setOnAction(e -> {
-                if (deleteItem.getUserData() instanceof String name) {
-                    deleteProject(name);
-                }
-            });
-            menu.getItems().add(deleteItem);
-
-            // El ListView del ComboBox selecciona con clic derecho igual que
-            // con clic izquierdo; se consume antes de que cambie el proyecto.
-            cell.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
-                if (isContextClick(event)) {
-                    event.consume();
-                }
-            });
-            cell.addEventFilter(MouseEvent.MOUSE_RELEASED, event -> {
-                if (isContextClick(event)) {
-                    showProjectDeleteMenu(cell, menu, deleteItem,
-                            event.getScreenX(), event.getScreenY());
-                    event.consume();
-                }
-            });
-            cell.addEventFilter(MouseEvent.MOUSE_CLICKED, event -> {
-                if (isContextClick(event)) {
-                    event.consume();
-                }
-            });
-            // Soporte para el evento de menú contextual (macOS/teclado).
-            cell.setOnContextMenuRequested(event -> {
-                showProjectDeleteMenu(cell, menu, deleteItem,
-                        event.getScreenX(), event.getScreenY());
-                event.consume();
-            });
-
-            return cell;
-        });
-    }
-
-    private static boolean isContextClick(MouseEvent event) {
-        if (event.getButton() == MouseButton.SECONDARY) {
-            return true;
-        }
-        // En macOS el clic derecho puede llegar como primario + Ctrl.
-        return event.getButton() == MouseButton.PRIMARY
-                && event.isControlDown()
-                && System.getProperty("os.name", "").toLowerCase().contains("mac");
-    }
-
-    private void showProjectDeleteMenu(ListCell<String> cell, ContextMenu menu,
-                                       MenuItem deleteItem, double screenX, double screenY) {
-        String name = cell.getItem();
-        if (name == null || cell.isEmpty() || menu.isShowing()) {
-            return;
-        }
-        deleteItem.setUserData(name);
-        deleteItem.setText("Delete \"" + name + "\"...");
-        // Se ancla al combo (no a la celda) para que el menú no se cierre si
-        // el desplegable se oculta al abrirse el contextual.
-        menu.show(projectComboBox, screenX, screenY);
     }
 
     private void loadStartupProject() {
@@ -1232,6 +1232,55 @@ public class PrincipalController {
             restoreProject(new ProjectData());
             projectDirty = true;
             saveCurrentProjectNow();
+            refreshProjectComboBox();
+            updateWindowTitle();
+        });
+    }
+
+    @FXML
+    private void handleRenameCurrentProject(ActionEvent event) {
+        String oldName = currentProjectName;
+        if (oldName == null || oldName.isBlank()) {
+            return;
+        }
+
+        TextInputDialog dialog = new TextInputDialog(oldName);
+        dialog.setTitle("Rename project");
+        dialog.setHeaderText(null);
+        dialog.setContentText("New project name:");
+        dialog.setGraphic(null);
+        styleProjectDialog(dialog);
+
+        dialog.showAndWait().ifPresent(raw -> {
+            String newName = raw == null ? "" : raw.trim();
+            if (newName.equals(oldName)) {
+                return;
+            }
+            if (!ProjectStorage.isValidProjectName(newName)) {
+                showProjectError("Invalid project name. Avoid these characters: \\ / : * ? \" < > |");
+                return;
+            }
+            if (ProjectStorage.listProjectNames().stream()
+                    .anyMatch(n -> n.equalsIgnoreCase(newName)
+                            && !n.equalsIgnoreCase(oldName))) {
+                showProjectError("A project named \"" + newName + "\" already exists.");
+                return;
+            }
+
+            // Make sure the file on disk matches the open project before the
+            // rename, so no pending change is lost.
+            saveCurrentProjectNow();
+            try {
+                ProjectStorage.renameProject(oldName, newName);
+            } catch (IOException ex) {
+                ex.printStackTrace();
+                showProjectError("Could not rename project \"" + oldName + "\".\n" + ex.getMessage());
+                refreshProjectComboBox();
+                return;
+            }
+
+            currentProjectName = newName;
+            ProjectStorage.writeLastProjectName(currentProjectName);
             refreshProjectComboBox();
             updateWindowTitle();
         });

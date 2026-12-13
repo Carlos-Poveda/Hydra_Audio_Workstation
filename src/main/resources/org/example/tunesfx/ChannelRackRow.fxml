@@ -36,6 +36,7 @@
          </Button>
       
           <Label fx:id="trackNameLabel" minWidth="80.0" onMouseClicked="#handleLabelClick" prefWidth="80" style="-fx-text-fill: white; -fx-font-weight: bold;" text="Sample" />
+          <Label fx:id="pianoRollBadge" alignment="CENTER" managed="false" minWidth="18.0" prefWidth="18.0" styleClass="piano-roll-badge" text="PR" visible="false" />
       </children>
       <HBox.margin>
          <Insets bottom="7.0" left="5.0" top="7.0" />

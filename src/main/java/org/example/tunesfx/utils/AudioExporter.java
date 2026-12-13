@@ -2,6 +2,7 @@ package org.example.tunesfx.utils;
 
 import org.example.tunesfx.controller.ChannelRackController;
 import org.example.tunesfx.controller.ChannelRackRowController;
+import org.example.tunesfx.audio.PianoRollNote;
 import org.example.tunesfx.audio.PlaylistItem;
 import org.example.tunesfx.audio.Sample;
 import org.example.tunesfx.audio.StepData;
@@ -86,21 +87,39 @@ public class AudioExporter {
             List<Voice> rowVoices = voicesByRow.computeIfAbsent(row, r -> new ArrayList<>());
 
             int stepsInRow = row.getStepCount();
-            for (int i = 0; i < stepsInRow; i++) {
-                StepData stepData = row.getCombinedStepData(i);
-                if (stepData == null || !stepData.isActive()) continue;
+            if (row.hasPianoRoll()) {
+                for (PianoRollNote note : row.getPianoRollNotes()) {
+                    int step = note.getStartStep();
+                    if (step < 0 || step >= stepsInRow) continue;
 
-                double nominalTime = blockStartTime + (i * secondsPerStep);
-                if (nominalTime >= blockEndTime) continue;
+                    double nominalTime = blockStartTime + (step * secondsPerStep);
+                    if (nominalTime >= blockEndTime) continue;
 
-                double startTime = nominalTime + (stepData.getDelay() * secondsPerStep);
+                    int nominalFrame = (int) (nominalTime * SAMPLE_RATE);
+                    if (nominalFrame >= totalFrames) continue;
 
-                int nominalFrame = (int) (nominalTime * SAMPLE_RATE);
-                int startFrame = (int) (startTime * SAMPLE_RATE);
-                if (startFrame >= totalFrames) continue;
+                    StepData noteData = row.buildPianoRollStepData(
+                            note, secondsPerStep * 1000.0);
+                    rowVoices.add(new Voice(sourceAudio, noteData, nominalFrame,
+                            nominalFrame, blockEndFrame));
+                }
+            } else {
+                for (int i = 0; i < stepsInRow; i++) {
+                    StepData stepData = row.getCombinedStepData(i);
+                    if (stepData == null || !stepData.isActive()) continue;
 
-                rowVoices.add(new Voice(sourceAudio, stepData, startFrame,
-                        nominalFrame, blockEndFrame));
+                    double nominalTime = blockStartTime + (i * secondsPerStep);
+                    if (nominalTime >= blockEndTime) continue;
+
+                    double startTime = nominalTime + (stepData.getDelay() * secondsPerStep);
+
+                    int nominalFrame = (int) (nominalTime * SAMPLE_RATE);
+                    int startFrame = (int) (startTime * SAMPLE_RATE);
+                    if (startFrame >= totalFrames) continue;
+
+                    rowVoices.add(new Voice(sourceAudio, stepData, startFrame,
+                            nominalFrame, blockEndFrame));
+                }
             }
         }
 
@@ -115,14 +134,20 @@ public class AudioExporter {
                 voices.sort((a, b) -> Integer.compare(a.nominalFrame, b.nominalFrame));
 
                 List<Voice> active = new ArrayList<>();
+                int currentGroupFrame = Integer.MIN_VALUE;
                 for (Voice voice : voices) {
-                    int cutFrame = voice.nominalFrame;
-                    for (Voice previous : active) {
-                        if (previous.endFrame > cutFrame) {
-                            previous.endFrame = cutFrame;
+                    // Notes that start at the same time form a chord: they
+                    // must not cut each other, only the previous chord/step.
+                    if (voice.nominalFrame != currentGroupFrame) {
+                        int cutFrame = voice.nominalFrame;
+                        for (Voice previous : active) {
+                            if (previous.endFrame > cutFrame) {
+                                previous.endFrame = cutFrame;
+                            }
                         }
+                        active.clear();
+                        currentGroupFrame = voice.nominalFrame;
                     }
-                    active.clear();
                     active.add(voice);
                 }
             }

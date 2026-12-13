@@ -19,12 +19,14 @@ public class Sintetizador {
     private boolean noteIsPressed = false;
 
     // Estados
-    private boolean filtroActivado = false;
-    private boolean lfoActivado = false;
+    private volatile boolean filtroActivado = false;
+    private volatile boolean lfoActivado = false;
+    private int octaveShift = 0;
 
     // Variables para Modulación Estable
-    private double baseFilterCutoff = 1000.0;
-    private double baseFilterResonance = 0.5;
+    // Volátiles: la UI las modifica y el hilo de audio las lee.
+    private volatile double baseFilterCutoff = 1000.0;
+    private volatile double baseFilterResonance = 0.5;
     private double lfoVolumeGain = 1.0; // Multiplicador de volumen (1.0 = normal)
     private double currentBaseFrequency = 440.0;
 
@@ -37,8 +39,8 @@ public class Sintetizador {
     // Suavizado de parámetros 
 
     private static final double PARAM_SMOOTHING = 0.3;
-    private double smoothedCutoff = 1000.0;
-    private double smoothedResonance = 0.5;
+    private volatile double smoothedCutoff = 1000.0;
+    private volatile double smoothedResonance = 0.5;
 
     // --- Etapa de salida ---
     // Drive: saturación suave que genera armónicos (hace audibles los graves).
@@ -60,7 +62,7 @@ public class Sintetizador {
     private Runnable updateCallback;
     // Envolvente de Filtro
     private ADSR filterAdsr = new ADSR();
-    private double filterEnvelopeAmount = 0.0; // En Hz (Ej: de -10000 a +10000)
+    private volatile double filterEnvelopeAmount = 0.0; // En Hz (Ej: de -10000 a +10000)
 
     public ADSR getFilterAdsr() { return filterAdsr; }
     public void setFilterEnvelopeAmount(double amount) { this.filterEnvelopeAmount = amount; }
@@ -114,6 +116,20 @@ public class Sintetizador {
         for (Oscilator osc : oscillators) {
             osc.setKeyFrequency(frequency);
         }
+    }
+
+    /**
+     * Modo Chord: cada tecla hace sonar todas las notas del acorde elegido.
+     * Con OFF cada oscilador vuelve a su Unison normal.
+     */
+    public void setChord(Chord chord) {
+        for (Oscilator osc : oscillators) {
+            osc.setChord(chord);
+        }
+    }
+
+    public Chord getChord() {
+        return oscillators.length > 0 ? oscillators[0].getChord() : Chord.OFF;
     }
 
     /**
@@ -318,10 +334,21 @@ public class Sintetizador {
 
     // MANEJO DE TECLADO
 
-    public void onKeyPressed(char keyChar) {
-        if (!KEY_FREQUENCIES.containsKey(keyChar)) return;
+    public boolean onKeyPressed(char keyChar) {
+        return onKeyPressed(keyChar, 0);
+    }
+
+    /**
+     * Pulsa una nota. octaveShift permite transportarla (por ejemplo +1 al
+     * mantener Alt y -1 con Shift) sin reiniciar la envolvente.
+     *
+     * @return true si la tecla corresponde a una nota.
+     */
+    public boolean onKeyPressed(char keyChar, int octaveShift) {
+        if (!KEY_FREQUENCIES.containsKey(keyChar)) return false;
+        this.octaveShift = Math.max(-2, Math.min(2, octaveShift));
         currentBaseFrequency = KEY_FREQUENCIES.get(keyChar);
-        setFrequency(currentBaseFrequency);
+        aplicarFrecuenciaConOctava();
         updateSubFrequency();
         noteIsPressed = true;
 
@@ -331,6 +358,31 @@ public class Sintetizador {
         if (hiloAudio.isInitialized() && !hiloAudio.isRunning()) {
             hiloAudio.triggerPlayBack();
         }
+        return true;
+    }
+
+    /**
+     * Transpone la nota que está sonando, sin volver a disparar el ADSR.
+     * Se usa al pulsar o soltar Alt/Shift mientras se mantiene una tecla.
+     */
+    public void setOctaveShift(int octaveShift) {
+        int nuevo = Math.max(-2, Math.min(2, octaveShift));
+        if (this.octaveShift == nuevo) {
+            return;
+        }
+        this.octaveShift = nuevo;
+        if (noteIsPressed) {
+            aplicarFrecuenciaConOctava();
+            updateSubFrequency();
+        }
+    }
+
+    public int getOctaveShift() {
+        return octaveShift;
+    }
+
+    private void aplicarFrecuenciaConOctava() {
+        setFrequency(currentBaseFrequency * Math.pow(2.0, octaveShift));
     }
 
     public void onKeyReleased() {

@@ -1,13 +1,22 @@
 package org.example.tunesfx.controller;
 
+import javafx.animation.PauseTransition;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
+import javafx.fxml.FXMLLoader;
 import javafx.geometry.Insets;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.VBox;
+import javafx.stage.Stage;
+import javafx.stage.Window;
+import javafx.util.Duration;
+import org.example.tunesfx.audio.PianoRollNote;
 import org.example.tunesfx.audio.Sample;
+import org.example.tunesfx.audio.SamplePlayer;
 import org.example.tunesfx.audio.StepData;
 import org.example.tunesfx.utils.AudioFileLoader;
 import org.example.tunesfx.utils.GlobalState;
@@ -15,8 +24,11 @@ import org.example.tunesfx.utils.GlobalState;
 import javax.sound.sampled.UnsupportedAudioFileException;
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 public class ChannelRackRowController {
 
@@ -24,6 +36,7 @@ public class ChannelRackRowController {
     @FXML private Button muteRowButtom;
     @FXML private Button deleteRowButton;
     @FXML private Label trackNameLabel;
+    @FXML private Label pianoRollBadge;
     @FXML private Button stepBtn1, stepBtn2, stepBtn3, stepBtn4;
     @FXML private Button stepBtn5, stepBtn6, stepBtn7, stepBtn8;
     @FXML private Button stepBtn9, stepBtn10, stepBtn11, stepBtn12;
@@ -53,6 +66,15 @@ public class ChannelRackRowController {
     private final Object patternVoiceOwner = new Object();
     private final Object previewVoiceOwner = new Object();
 
+    // Melodic pattern created in the piano roll. While it is enabled it
+    // replaces this row's 16th-note step pattern.
+    private final List<PianoRollNote> pianoRollNotes = new ArrayList<>();
+    private boolean pianoRollEnabled = false;
+
+    private Stage pianoRollStage;
+    private PianoRollController pianoRollController;
+    private final List<PauseTransition> pianoRollPreviewSchedulers = new ArrayList<>();
+
     public static final int NUM_STEPS = 64;
 
     @FXML
@@ -72,6 +94,7 @@ public class ChannelRackRowController {
             btn.setUserData(new StepData());
             btn.setOnMouseClicked(this::handleMouseClick);
         }
+        updatePianoRollBadge();
     }
 
     private void markDirty() {
@@ -279,6 +302,21 @@ public class ChannelRackRowController {
                 menu.hide();
             }
         });
+
+        menu.getItems().add(new SeparatorMenuItem());
+
+        MenuItem pianoRollItem = new MenuItem("Open in Piano Roll...");
+        pianoRollItem.setOnAction(e -> {
+            menu.hide();
+            openPianoRoll();
+        });
+        menu.getItems().add(pianoRollItem);
+
+        CheckMenuItem pianoRollPatternItem = new CheckMenuItem("Use piano roll pattern");
+        pianoRollPatternItem.setSelected(pianoRollEnabled);
+        pianoRollPatternItem.setOnAction(e ->
+                setPianoRollEnabled(pianoRollPatternItem.isSelected()));
+        menu.getItems().add(pianoRollPatternItem);
 
         menu.getItems().add(new SeparatorMenuItem());
 
@@ -510,13 +548,216 @@ public class ChannelRackRowController {
     }
 
     public int getLastActiveStepIndex() {
+        int last = -1;
         for (int i = stepButtons.size() - 1; i >= 0; i--) {
             StepData data = getStepData(i);
             if (data != null && data.isActive()) {
-                return i;
+                last = i;
+                break;
             }
         }
-        return -1; 
+        if (pianoRollEnabled) {
+            last = Math.max(last, getPianoRollLengthSteps() - 1);
+        }
+        return last;
+    }
+
+    // ----------------------------------------------------------- piano roll
+
+    public boolean hasPianoRoll() {
+        return pianoRollEnabled;
+    }
+
+    public void setPianoRollEnabled(boolean enabled) {
+        this.pianoRollEnabled = enabled;
+        updatePianoRollBadge();
+        markDirty();
+    }
+
+    public List<PianoRollNote> getPianoRollNotes() {
+        List<PianoRollNote> copy = new ArrayList<>(pianoRollNotes.size());
+        for (PianoRollNote note : pianoRollNotes) {
+            copy.add(note.copy());
+        }
+        return copy;
+    }
+
+    public void setPianoRollNotes(List<PianoRollNote> notes) {
+        replacePianoRollNotes(notes);
+        pianoRollEnabled = true;
+        updatePianoRollBadge();
+        markDirty();
+    }
+
+    /** Restores a project without marking it as modified. */
+    public void restorePianoRoll(List<PianoRollNote> notes, boolean enabled) {
+        replacePianoRollNotes(notes);
+        pianoRollEnabled = enabled;
+        updatePianoRollBadge();
+    }
+
+    private void replacePianoRollNotes(List<PianoRollNote> notes) {
+        pianoRollNotes.clear();
+        if (notes != null) {
+            for (PianoRollNote note : notes) {
+                if (note != null) {
+                    pianoRollNotes.add(note.copy());
+                }
+            }
+        }
+    }
+
+    public int getPianoRollLengthSteps() {
+        int end = 0;
+        for (PianoRollNote note : pianoRollNotes) {
+            end = Math.max(end, note.getEndStep());
+        }
+        return end;
+    }
+
+    /**
+     * Builds the StepData used to play a piano-roll note. The note length is
+     * converted to a duration factor so the sample is cut at the end of the
+     * drawn note, while volume, attack, release and pan follow the row's
+     * global settings (step 1 is used as the reference).
+     */
+    public StepData buildPianoRollStepData(PianoRollNote note, double stepDurationMillis) {
+        StepData data = new StepData();
+        if (note == null) {
+            return data;
+        }
+
+        StepData reference = getStepData(0);
+        if (reference != null) {
+            data.setAttack(reference.getAttack());
+            data.setRelease(reference.getRelease());
+            data.setVolume((mute ? 0.0 : reference.getVolume()) * note.getVelocity());
+            data.setPan(reference.getPan());
+        } else {
+            data.setVolume((mute ? 0.0 : 1.0) * note.getVelocity());
+        }
+
+        data.setActive(true);
+        data.setSemitoneOffset(note.getSemitoneOffset());
+        data.setDelay(0.0);
+
+        if (mySample != null && mySample.getLength() > 0 && stepDurationMillis > 0) {
+            double noteSeconds = note.getLengthSteps() * stepDurationMillis / 1000.0;
+            double sampleSeconds = mySample.getLength() / 44100.0;
+            double factor = noteSeconds / sampleSeconds;
+            data.setDurationFactor(Math.max(0.01, Math.min(1.0, factor)));
+        }
+        return data;
+    }
+
+    /**
+     * Plays the notes starting at the given 16th-note step. Chord notes at the
+     * same step are started together, and a mono row cuts the previous step.
+     */
+    public void playPianoRollNotesAt(int step, double stepDurationMillis, Object voiceOwner) {
+        if (!pianoRollEnabled || mySample == null) {
+            return;
+        }
+
+        boolean hasNotes = false;
+        for (PianoRollNote note : pianoRollNotes) {
+            if (note.getStartStep() == step) {
+                hasNotes = true;
+                break;
+            }
+        }
+        if (!hasNotes) {
+            return;
+        }
+
+        if (mono) {
+            SamplePlayer.stopAll(voiceOwner);
+        }
+        for (PianoRollNote note : pianoRollNotes) {
+            if (note.getStartStep() == step) {
+                SamplePlayer.playStep(mySample, buildPianoRollStepData(note, stepDurationMillis),
+                        stepDurationMillis, voiceOwner);
+            }
+        }
+    }
+
+    private void updatePianoRollBadge() {
+        if (pianoRollBadge != null) {
+            pianoRollBadge.setVisible(pianoRollEnabled);
+            pianoRollBadge.setManaged(pianoRollEnabled);
+        }
+        if (stepButtons != null) {
+            for (Button button : stepButtons) {
+                if (pianoRollEnabled) {
+                    if (!button.getStyleClass().contains("piano-roll-step-inactive")) {
+                        button.getStyleClass().add("piano-roll-step-inactive");
+                    }
+                } else {
+                    button.getStyleClass().remove("piano-roll-step-inactive");
+                }
+            }
+        }
+    }
+
+    public void openPianoRoll() {
+        if (pianoRollStage != null && pianoRollStage.isShowing()) {
+            pianoRollStage.toFront();
+            pianoRollStage.requestFocus();
+            return;
+        }
+
+        try {
+            FXMLLoader loader = new FXMLLoader(
+                    getClass().getResource("/org/example/tunesfx/PianoRollView.fxml"));
+            Parent root = loader.load();
+            PianoRollController controller = loader.getController();
+            controller.init(this);
+
+            Stage stage = new Stage();
+            Window owner = trackNameLabel.getScene() == null
+                    ? null
+                    : trackNameLabel.getScene().getWindow();
+            if (owner != null) {
+                stage.initOwner(owner);
+            }
+            stage.setTitle("Piano Roll - " + getTrackName());
+
+            Scene scene = new Scene(root, 1180, 720);
+            java.net.URL css = getClass().getResource("/org/example/tunesfx/styles.css");
+            if (css != null) {
+                scene.getStylesheets().add(css.toExternalForm());
+            }
+            stage.setScene(scene);
+            stage.setResizable(false);
+            stage.setOnHidden(e -> {
+                controller.stopPreview();
+                // Opening and closing without changes must not replace the
+                // step pattern with an empty melody.
+                if (controller.isModified()) {
+                    controller.applyToChannelRack();
+                }
+                pianoRollStage = null;
+                pianoRollController = null;
+            });
+
+            pianoRollStage = stage;
+            pianoRollController = controller;
+            stage.show();
+            controller.requestFocus();
+        } catch (IOException e) {
+            System.err.println("Could not open the piano roll: " + e.getMessage());
+            e.printStackTrace();
+        }
+    }
+
+    /** Closes the editor (applying its melody) when the row is deleted. */
+    public void closePianoRoll() {
+        cancelPianoRollPreview();
+        if (pianoRollStage != null) {
+            pianoRollStage.close();
+        }
+        pianoRollStage = null;
+        pianoRollController = null;
     }
 
     private void applyToAllSteps(java.util.function.Consumer<StepData> action) {
@@ -590,6 +831,10 @@ public class ChannelRackRowController {
             System.out.println("No hay sample cargado en esta fila.");
             return;
         }
+        if (pianoRollEnabled) {
+            previewPianoRollPattern();
+            return;
+        }
         new Thread(() -> {
             try {
                 StepData previewData = new StepData();
@@ -606,5 +851,43 @@ public class ChannelRackRowController {
                 e.printStackTrace();
             }
         }).start();
+    }
+
+    private void previewPianoRollPattern() {
+        cancelPianoRollPreview();
+
+        double stepMillis = (60000.0 / Math.max(1.0, GlobalState.getBpm())) / 4.0;
+        Map<Integer, List<PianoRollNote>> notesByStep = new TreeMap<>();
+        for (PianoRollNote note : pianoRollNotes) {
+            notesByStep.computeIfAbsent(note.getStartStep(), key -> new ArrayList<>())
+                    .add(note);
+        }
+
+        for (Map.Entry<Integer, List<PianoRollNote>> entry : notesByStep.entrySet()) {
+            PauseTransition scheduler = new PauseTransition(
+                    Duration.millis(entry.getKey() * stepMillis));
+            final List<PianoRollNote> notesAtStep = entry.getValue();
+            scheduler.setOnFinished(event -> {
+                if (mono) {
+                    SamplePlayer.stopAll(previewVoiceOwner);
+                }
+                for (PianoRollNote note : notesAtStep) {
+                    SamplePlayer.playStep(mySample,
+                            buildPianoRollStepData(note, stepMillis),
+                            stepMillis, previewVoiceOwner);
+                }
+                pianoRollPreviewSchedulers.remove(scheduler);
+            });
+            pianoRollPreviewSchedulers.add(scheduler);
+            scheduler.play();
+        }
+    }
+
+    private void cancelPianoRollPreview() {
+        for (PauseTransition scheduler : pianoRollPreviewSchedulers) {
+            scheduler.stop();
+        }
+        pianoRollPreviewSchedulers.clear();
+        SamplePlayer.stopAll(previewVoiceOwner);
     }
 }

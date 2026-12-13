@@ -26,7 +26,7 @@
         <WaveViewer fx:id="waveViewer" layoutX="440.0" layoutY="10.0" />
 
         <!-- Panel de Filtro -->
-        <VBox layoutX="210.0" layoutY="305.0" spacing="10" style="-fx-background-color: #030707; -fx-border-color: #fff; -fx-border-width: 1; -fx-padding: 10;" prefWidth="220">
+        <VBox layoutX="210.0" layoutY="305.0" spacing="10" style="-fx-background-color: #030707; -fx-border-color: #fff; -fx-border-width: 1; -fx-padding: 10;" prefWidth="220" prefHeight="200.0">
             <Label text="FILTER" textFill="white" style="-fx-font-weight: bold;"/>
 
             <HBox spacing="10" alignment="CENTER_LEFT">
@@ -86,7 +86,7 @@
             </VBox>
         </VBox>
         <!-- Panel de ADSR -->
-        <VBox layoutX="435.0" layoutY="305.0" prefHeight="206.0" spacing="12" style="-fx-background-color: #030707; -fx-border-color: #fff; -fx-border-width: 1; -fx-padding: 10;" prefWidth="200">
+        <VBox layoutX="435.0" layoutY="305.0" prefHeight="200.0" spacing="7" style="-fx-background-color: #030707; -fx-border-color: #fff; -fx-border-width: 1; -fx-padding: 10;" prefWidth="200">
             <Label text="ENVELOPE (ADSR)" textFill="white" style="-fx-font-weight: bold;"/>
 
             <VBox spacing="2">
@@ -154,7 +154,7 @@
         <!-- Panel de Salida -->
         <VBox layoutX="640.0" layoutY="305.0" spacing="6"
               style="-fx-background-color: #030707; -fx-border-color: #fff; -fx-border-width: 1; -fx-padding: 10;"
-              prefWidth="90" alignment="TOP_CENTER">
+              prefWidth="100" alignment="TOP_CENTER">
             <Label text="OUTPUT" textFill="white" style="-fx-font-weight: bold; -fx-font-size: 10;"/>
 
             <HBox spacing="8" alignment="CENTER">
@@ -210,6 +210,16 @@
                 <ComboBox fx:id="subOctaveCombo" prefWidth="70" focusTraversable="false"
                           style="-fx-font-size: 10;"/>
             </VBox>
+
+            <VBox spacing="2" alignment="CENTER">
+                <Label text="Chord" textFill="#aaa" style="-fx-font-size: 9;">
+                    <tooltip>
+                        <Tooltip text="Each key plays a full chord. Replaces Unison while active"/>
+                    </tooltip>
+                </Label>
+                <ComboBox fx:id="chordCombo" prefWidth="80" focusTraversable="false"
+                          style="-fx-font-size: 10;"/>
+            </VBox>
         </VBox>
 
         <!-- Botón de ayuda -->
@@ -231,6 +241,12 @@
                        textFill="#cccccc" wrapText="true"/>
                 <Label text="Lower octave:  - &lt; Z S X D C V G B H N J M&#10;Upper octave:  Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P"
                        textFill="white" style="-fx-font-family: 'Consolas'; -fx-font-size: 11;"/>
+                <Label text="Octave shift:  hold Alt to raise the note one octave, or Shift to lower it. Release the modifier to return to the original pitch."
+                       textFill="#cccccc" wrapText="true"/>
+
+                <Label text="Chords" textFill="white" style="-fx-font-weight: bold;"/>
+                <Label text="Choose a chord in the Chord list (Output panel): every key then plays the whole chord. Unison is replaced while a chord is selected."
+                       textFill="#cccccc" wrapText="true"/>
 
                 <Label text="Visualizer" textFill="white" style="-fx-font-weight: bold;"/>
                 <Label text="Click the waveform to switch between the mixed output and the individual oscillators."

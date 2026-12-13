@@ -1,19 +1,42 @@
 package org.example.tunesfx.synth;
 
+/**
+ * Filtro de estado variable (SVF) con topología TPT.
+ *
+ * Se usa esta topología en lugar de un biquad clásico porque es estable
+ * cuando los coeficientes cambian mientras suena una nota (al arrastrar el
+ * cutoff). El biquad podía desestabilizarse si la UI actualizaba los
+ * coeficientes justo mientras el hilo de audio los leía, generando picos y
+ * "petardazos" al pasar por las frecuencias bajas.
+ *
+ * Los parámetros se guardan en campos volátiles (lectura atómica desde el
+ * hilo de audio) y se suavizan muestra a muestra para evitar el ruido de
+ * escalón al mover los controles.
+ */
 public class Filter {
     public enum Tipo {
         LOW_PASS, HIGH_PASS, BAND_PASS, OFF
     }
 
-    private Tipo tipo = Tipo.OFF;
-    private double frecuenciaCorte;
-    private double resonancia; // Valor de 0.0 a 1.0 (mapeado internamente a Q)
+    // Suavizado por muestra: ~9 ms de constante de tiempo a 44.1 kHz.
+    private static final double PARAM_SMOOTHING = 0.0025;
 
-// Estado del filtro (History)
-    private double x1, x2, y1, y2;
+    private volatile Tipo tipo = Tipo.OFF;
 
-// Coeficientes
-    private double a0, a1, a2, b1, b2;
+    // Valores pedidos desde la UI (también los lee el hilo de audio).
+    private volatile double frecuenciaCorte = 1000.0;
+    private volatile double resonancia = 0.5;
+
+    // Destinos suavizados y estado interno del filtro (solo hilo de audio).
+    private volatile double objetivoCutoff = 1000.0;
+    private volatile double objetivoQ = 0.707 + (0.5 * 3.3);
+    private double actualCutoff = 1000.0;
+    private double actualQ = 0.707 + (0.5 * 3.3);
+    private double ic1eq, ic2eq;
+
+    // El reset se pide desde cualquier hilo y se aplica al inicio del
+    // siguiente sample, sin tocar el estado mientras el audio lo usa.
+    private volatile boolean resetPendiente = false;
 
     public Filter() {
         setTipo(Tipo.OFF);
@@ -21,111 +44,92 @@ public class Filter {
 
     public void setTipo(Tipo tipo) {
         this.tipo = tipo;
-// Valores por defecto seguros si se activa por primera vez
         if (this.frecuenciaCorte == 0) this.frecuenciaCorte = 1000;
         if (this.resonancia == 0) this.resonancia = 0.5;
-        calcularCoeficientes();
+        actualizarObjetivos();
     }
 
     public void setFrecuenciaCorte(double frecuencia) {
-// Limitamos entre 20Hz y 20kHz
+        // Limitamos entre 20Hz y 20kHz
         this.frecuenciaCorte = Math.max(20.0, Math.min(20000.0, frecuencia));
-        calcularCoeficientes();
+        this.objetivoCutoff = this.frecuenciaCorte;
     }
 
     public void setResonancia(double resonancia) {
-// Limitamos entre 0 y 1 (desde la UI)
+        // Limitamos entre 0 y 1 (desde la UI)
         this.resonancia = Math.max(0.0, Math.min(1.0, resonancia));
-        calcularCoeficientes();
+        actualizarObjetivos();
     }
 
-    private void calcularCoeficientes() {
-        if (tipo == Tipo.OFF) return;
-
-        double sampleRate = Sintetizador.AudioInfo.SAMPLE_RATE;
-        double w0 = 2 * Math.PI * frecuenciaCorte / sampleRate;
-        double cosW0 = Math.cos(w0);
-        double sinW0 = Math.sin(w0);
-
-// Mapear la resonancia (0.0 - 1.0) a un valor Q útil.
-// Q = 0.707 es plano. Q > 1 empieza a resonar.
-// Limitamos el Q a ~4 para que el pico resonante no amplifique la señal
-// hasta hacer que desborde la salida (petardazos al modular el cutoff).
-        double q = 0.707 + (resonancia * 3.3);
-
-        double alpha = sinW0 / (2 * q);
-
-// Variables temporales para coeficientes normalizados
-        double b0_tmp = 0, b1_tmp = 0, b2_tmp = 0, a0_tmp = 0, a1_tmp = 0, a2_tmp = 0;
-
-        switch (tipo) {
-            case LOW_PASS:
-                b0_tmp = (1 - cosW0) / 2;
-                b1_tmp = 1 - cosW0;
-                b2_tmp = (1 - cosW0) / 2;
-                a0_tmp = 1 + alpha;
-                a1_tmp = -2 * cosW0;
-                a2_tmp = 1 - alpha;
-                break;
-
-            case HIGH_PASS:
-                b0_tmp = (1 + cosW0) / 2;
-                b1_tmp = -(1 + cosW0);
-                b2_tmp = (1 + cosW0) / 2;
-                a0_tmp = 1 + alpha;
-                a1_tmp = -2 * cosW0;
-                a2_tmp = 1 - alpha;
-                break;
-
-            case BAND_PASS:
-                b0_tmp = alpha;
-                b1_tmp = 0;
-                b2_tmp = -alpha;
-                a0_tmp = 1 + alpha;
-                a1_tmp = -2 * cosW0;
-                a2_tmp = 1 - alpha;
-                break;
-
-            default:
-                return;
-        }
-
-// Normalizar los coeficientes dividiendo todo por a0
-        this.a0 = b0_tmp / a0_tmp;
-        this.a1 = b1_tmp / a0_tmp;
-        this.a2 = b2_tmp / a0_tmp;
-        this.b1 = a1_tmp / a0_tmp;
-        this.b2 = a2_tmp / a0_tmp;
+    /**
+     * Mapea la resonancia (0.0 - 1.0) a una Q útil. Q = 0.707 es plano;
+     * limitamos a ~4 para que el pico resonante no sature la salida.
+     */
+    private void actualizarObjetivos() {
+        this.objetivoQ = 0.707 + (this.resonancia * 3.3);
     }
 
     public double procesar(double entrada) {
-        if (tipo == Tipo.OFF) return entrada;
-
-// Fórmula estándar Biquad (Forma Directa I)
-// y[n] = b0*x[n] + b1*x[n-1] + b2*x[n-2] - a1*y[n-1] - a2*y[n-2]
-        double salida = (a0 * entrada) + (a1 * x1) + (a2 * x2) - (b1 * y1) - (b2 * y2);
-
-// Red de seguridad: si el filtro se desestabiliza (NaN, infinito o un valor
-// desproporcionado), reiniciamos su estado en lugar de propagar el error.
-        if (!Double.isFinite(salida) || Math.abs(salida) > 1e6) {
-            reset();
-            return 0.0;
+        if (resetPendiente) {
+            resetPendiente = false;
+            ic1eq = 0;
+            ic2eq = 0;
+        }
+        if (tipo == Tipo.OFF) {
+            return entrada;
         }
 
-// Mover el historial (shift buffers)
-        x2 = x1;
-        x1 = entrada;
-        y2 = y1;
-        y1 = salida;
+        // Suavizado por muestra de cutoff y Q.
+        actualCutoff += (objetivoCutoff - actualCutoff) * PARAM_SMOOTHING;
+        actualQ += (objetivoQ - actualQ) * PARAM_SMOOTHING;
 
+        double sampleRate = Sintetizador.AudioInfo.SAMPLE_RATE;
+        double cutoff = Math.min(actualCutoff, sampleRate * 0.45);
+        double g = Math.tan(Math.PI * cutoff / sampleRate);
+        double k = 1.0 / Math.max(0.5, actualQ);
+
+        double a1 = 1.0 / (1.0 + g * (g + k));
+        double a2 = g * a1;
+        double a3 = g * a2;
+
+        double v3 = entrada - ic2eq;
+        double v1 = a1 * ic1eq + a2 * v3;
+        double v2 = ic2eq + a2 * ic1eq + a3 * v3;
+
+        ic1eq = 2.0 * v1 - ic1eq;
+        ic2eq = 2.0 * v2 - ic2eq;
+
+        double salida;
+        switch (tipo) {
+            case LOW_PASS:
+                salida = v2;
+                break;
+            case HIGH_PASS:
+                salida = entrada - k * v1 - v2;
+                break;
+            case BAND_PASS:
+                // k * v1 deja ganancia unidad en el pico (igual que el RBJ).
+                salida = k * v1;
+                break;
+            default:
+                return entrada;
+        }
+
+        // Red de seguridad: un SVF es estable, pero si llega un valor no
+        // finito se limpia el estado sin propagar el error.
+        if (!Double.isFinite(salida)) {
+            ic1eq = 0;
+            ic2eq = 0;
+            return 0.0;
+        }
         return salida;
     }
 
     public void reset() {
-        x1 = x2 = y1 = y2 = 0;
+        resetPendiente = true;
     }
 
-// Getters
+    // Getters
     public Tipo getTipo() { return tipo; }
     public double getFrecuenciaCorte() { return frecuenciaCorte; }
     public double getResonancia() { return resonancia; }

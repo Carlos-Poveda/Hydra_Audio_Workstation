@@ -9,6 +9,7 @@ import javafx.scene.layout.StackPane;
 import javafx.collections.FXCollections;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.SpinnerValueFactory;
+import org.example.tunesfx.synth.Chord;
 import org.example.tunesfx.synth.Filter;
 import org.example.tunesfx.synth.Oscilator;
 import org.example.tunesfx.synth.Sintetizador;
@@ -63,6 +64,7 @@ public class SintetizadorController {
     @FXML private Slider compSlider;
     @FXML private Label compLabel;
     @FXML private ComboBox<Integer> subOctaveCombo;
+    @FXML private ComboBox<Chord> chordCombo;
 
     private Oscilator[] oscillators;
     private Sintetizador logic;
@@ -146,7 +148,11 @@ public class SintetizadorController {
         lfoWaveformCombo.setItems(FXCollections.observableArrayList(LFO.Waveform.values()));
         lfoWaveformCombo.setValue(LFO.Waveform.SINE);
         lfoTargetCombo.setItems(FXCollections.observableArrayList(LFO.Target.values()));
-        lfoTargetCombo.setValue(LFO.Target.FILTER_CUTOFF);
+        // Al abrir el sintetizador el LFO arranca apagado y sin destino.
+        lfoTargetCombo.setValue(LFO.Target.NONE);
+        lfoToggleButton.setSelected(false);
+        logic.setLFOTarget(LFO.Target.NONE);
+        logic.setLFOActivado(false);
 
 // Configurar sliders
         lfoRateSlider.setMin(0.1);
@@ -156,9 +162,10 @@ public class SintetizadorController {
         lfoRateSlider.setShowTickMarks(true);
         lfoAmountSlider.setMin(0.0);
         lfoAmountSlider.setMax(1.0);
-        lfoAmountSlider.setValue(0.5);
+        lfoAmountSlider.setValue(0.3);
         lfoAmountSlider.setShowTickLabels(true);
         lfoAmountSlider.setShowTickMarks(true);
+        logic.setLFOAmount(lfoAmountSlider.getValue());
 // Actualizar labels
         actualizarLabelsLFO();
 // Listeners
@@ -196,21 +203,47 @@ public class SintetizadorController {
         lfoAmountLabel.setText(String.format("%.2f", lfoAmountSlider.getValue()));
     }
 
+    private static final double CUTOFF_MIN_HZ = 20.0;
+    private static final double CUTOFF_MAX_HZ = 20000.0;
+
+    /**
+     * El cutoff se controla en escala logarítmica: así un mismo movimiento del
+     * slider supone siempre el mismo porcentaje de cambio. En escala lineal,
+     * un único píxel saltaba decenas de Hz en la zona baja y era imposible
+     * afinar.
+     */
+    private static double cutoffFromSliderPosition(double position) {
+        double p = Math.max(0.0, Math.min(1.0, position));
+        return CUTOFF_MIN_HZ * Math.pow(CUTOFF_MAX_HZ / CUTOFF_MIN_HZ, p);
+    }
+
+    private static double sliderPositionFromCutoff(double hz) {
+        double c = Math.max(CUTOFF_MIN_HZ, Math.min(CUTOFF_MAX_HZ, hz));
+        return Math.log(c / CUTOFF_MIN_HZ) / Math.log(CUTOFF_MAX_HZ / CUTOFF_MIN_HZ);
+    }
+
     private void configurarFiltro() {
 // Configurar ComboBox de tipos de filtro
         filterTypeCombo.setItems(FXCollections.observableArrayList(Filter.Tipo.values()));
         filterTypeCombo.setValue(Filter.Tipo.OFF);
 // Configurar sliders
-        filterCutoffSlider.setMin(20);
-        filterCutoffSlider.setMax(20000);
-        filterCutoffSlider.setValue(1000);
-        filterCutoffSlider.setShowTickLabels(true);
+        filterCutoffSlider.setMin(0.0);
+        filterCutoffSlider.setMax(1.0);
+        filterCutoffSlider.setValue(sliderPositionFromCutoff(1000.0));
+        // Los ticks se mantienen como referencia visual, pero las etiquetas se
+        // ocultan porque el valor real (Hz) es logarítmico.
+        filterCutoffSlider.setShowTickLabels(false);
         filterCutoffSlider.setShowTickMarks(true);
+        filterCutoffSlider.setMajorTickUnit(0.25);
+        filterCutoffSlider.setMinorTickCount(4);
+        filterCutoffSlider.setBlockIncrement(0.005);
+        logic.setFrecuenciaCorteFiltro(cutoffFromSliderPosition(filterCutoffSlider.getValue()));
         filterResonanceSlider.setMin(0.1);
         filterResonanceSlider.setMax(1.0);
-        filterResonanceSlider.setValue(0.5);
+        filterResonanceSlider.setValue(0.3);
         filterResonanceSlider.setShowTickLabels(true);
         filterResonanceSlider.setShowTickMarks(true);
+        logic.setResonanciaFiltro(filterResonanceSlider.getValue());
 // Actualizar labels iniciales
         actualizarLabelsFiltro();
 // Listeners para los controles del filtro
@@ -219,7 +252,8 @@ public class SintetizadorController {
 
             if (newVal != Filter.Tipo.OFF) {
 // Obtener los valores actuales del filtro y actualizar los sliders
-                filterCutoffSlider.setValue(logic.getFrecuenciaCorteFiltro());
+                filterCutoffSlider.setValue(
+                        sliderPositionFromCutoff(logic.getFrecuenciaCorteFiltro()));
                 filterResonanceSlider.setValue(logic.getResonanciaFiltro());
             }
 
@@ -232,7 +266,8 @@ public class SintetizadorController {
         });
 
         filterCutoffSlider.valueProperty().addListener((obs, oldVal, newVal) -> {
-            logic.setFrecuenciaCorteFiltro(newVal.doubleValue());
+            logic.setFrecuenciaCorteFiltro(
+                    cutoffFromSliderPosition(newVal.doubleValue()));
             actualizarLabelsFiltro();
         });
 
@@ -310,6 +345,11 @@ public class SintetizadorController {
         subOctaveCombo.setItems(FXCollections.observableArrayList(-1, -2));
         subOctaveCombo.setValue(-1);
 
+        // Modo Chord: arranca apagado y cada tecla vuelve a tocar una nota.
+        chordCombo.setItems(FXCollections.observableArrayList(Chord.values()));
+        chordCombo.setValue(Chord.OFF);
+        logic.setChord(Chord.OFF);
+
         // Aplicar los valores iniciales
         applyKeyTrack(keyTrackSlider.getValue());
         logic.setDriveGain(driveSlider.getValue());
@@ -343,6 +383,12 @@ public class SintetizadorController {
                 logic.setSubOctave(newVal);
             }
         });
+
+        chordCombo.valueProperty().addListener((obs, oldVal, newVal) -> {
+            if (newVal != null) {
+                logic.setChord(newVal);
+            }
+        });
     }
 
     private void applyKeyTrack(double dbPerOctave) {
@@ -359,7 +405,8 @@ public class SintetizadorController {
     }
 
     private void actualizarLabelsFiltro() {
-        filterCutoffLabel.setText(String.format("%.0f Hz", filterCutoffSlider.getValue()));
+        filterCutoffLabel.setText(String.format("%.0f Hz",
+                cutoffFromSliderPosition(filterCutoffSlider.getValue())));
         filterResonanceLabel.setText(String.format("%.2f", filterResonanceSlider.getValue()));
     }
 
@@ -373,6 +420,9 @@ public class SintetizadorController {
         SampleBank.getInstance().setCurrentSample(newSample);
     }
 
+    private Character heldNoteChar;
+    private KeyCode heldNoteCode;
+
     public void handleKeyPressed(KeyEvent e) {
         if (tutorialOverlay.isVisible()) {
             if (e.getCode() == KeyCode.ESCAPE) {
@@ -381,20 +431,85 @@ public class SintetizadorController {
             e.consume();
             return;
         }
-        String keyString = e.getText();
-        if (keyString.isEmpty()) {
-            if (e.getCode().isLetterKey() || e.getCode().isDigitKey()) {
-                keyString = e.getCode().toString().toLowerCase();
-            }
+
+        // Alt/Shift (y el resto de modificadores) no son notas: si hay una
+        // nota sonando, Alt la sube una octava y Shift la baja.
+        if (esTeclaModificadora(e)) {
+            actualizarTransposicion(e);
+            e.consume();
+            return;
         }
-        if (keyString.length() == 1) {
-            logic.onKeyPressed(keyString.charAt(0));
+
+        Character nota = notaDesdeEvento(e);
+        if (nota == null) {
+            e.consume();
+            return;
+        }
+
+        // Auto-repetición del teclado: la nota ya está sonando, no hay que
+        // volver a disparar la envolvente.
+        if (nota.equals(heldNoteChar) && e.getCode() == heldNoteCode) {
+            e.consume();
+            return;
+        }
+
+        int octavas = (e.isShiftDown() ? -1 : 0) + (e.isAltDown() ? 1 : 0);
+        if (logic.onKeyPressed(nota, octavas)) {
+            heldNoteChar = nota;
+            heldNoteCode = e.getCode();
         }
         e.consume();
     }
 
     public void handleKeyReleased(KeyEvent e) {
-        logic.onKeyReleased();
+        if (esTeclaModificadora(e)) {
+            actualizarTransposicion(e);
+            e.consume();
+            return;
+        }
+        if (heldNoteChar == null) {
+            return;
+        }
+        Character nota = notaDesdeEvento(e);
+        if (nota != null && nota.equals(heldNoteChar) && e.getCode() == heldNoteCode) {
+            logic.onKeyReleased();
+            heldNoteChar = null;
+            heldNoteCode = null;
+        }
+    }
+
+    /** Actualiza la octava de la nota que está sonando según Alt/Shift. */
+    private void actualizarTransposicion(KeyEvent e) {
+        if (heldNoteChar == null) {
+            return;
+        }
+        int octavas = (e.isShiftDown() ? -1 : 0) + (e.isAltDown() ? 1 : 0);
+        logic.setOctaveShift(octavas);
+    }
+
+    private static boolean esTeclaModificadora(KeyEvent e) {
+        return e.getCode() == KeyCode.SHIFT
+                || e.getCode() == KeyCode.ALT
+                || e.getCode() == KeyCode.ALT_GRAPH
+                || e.getCode() == KeyCode.CONTROL
+                || e.getCode() == KeyCode.META
+                || e.getCode() == KeyCode.COMMAND;
+    }
+
+    /**
+     * Obtiene la tecla de nota. Con Shift el texto llega en mayúsculas y con
+     * Alt puede llegar vacío, así que se normaliza y se cae al KeyCode.
+     */
+    private static Character notaDesdeEvento(KeyEvent e) {
+        String texto = e.getText();
+        if (texto != null && texto.length() == 1) {
+            return Character.toLowerCase(texto.charAt(0));
+        }
+        String nombre = e.getCode().getName();
+        if (nombre != null && nombre.length() == 1) {
+            return Character.toLowerCase(nombre.charAt(0));
+        }
+        return null;
     }
 
     private void showTutorial() {
