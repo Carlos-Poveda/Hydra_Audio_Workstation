@@ -26,6 +26,7 @@ public class ProjectData {
         public StepData[] steps;
         public boolean pianoRollEnabled = false;
         public List<PianoRollNote> pianoRollNotes = new ArrayList<>();
+        public String clipColor = "";
     }
 
     public static class ClipData {

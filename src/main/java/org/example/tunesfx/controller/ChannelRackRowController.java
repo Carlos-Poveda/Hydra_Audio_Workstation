@@ -5,11 +5,14 @@ import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -18,6 +21,7 @@ import org.example.tunesfx.audio.PianoRollNote;
 import org.example.tunesfx.audio.Sample;
 import org.example.tunesfx.audio.SamplePlayer;
 import org.example.tunesfx.audio.StepData;
+import org.example.tunesfx.ui.ClipColors;
 import org.example.tunesfx.utils.AudioFileLoader;
 import org.example.tunesfx.utils.GlobalState;
 
@@ -62,6 +66,7 @@ public class ChannelRackRowController {
     private Runnable deleteCallback;
     private boolean mute = false;
     private boolean mono = true;
+    private String clipColor = "";
     private final Object sequencerVoiceOwner = new Object();
     private final Object patternVoiceOwner = new Object();
     private final Object previewVoiceOwner = new Object();
@@ -74,6 +79,7 @@ public class ChannelRackRowController {
     private Stage pianoRollStage;
     private PianoRollController pianoRollController;
     private final List<PauseTransition> pianoRollPreviewSchedulers = new ArrayList<>();
+    private int previewReferenceStep = 0;
 
     public static final int NUM_STEPS = 64;
 
@@ -104,6 +110,13 @@ public class ChannelRackRowController {
         }
     }
 
+    private void refreshPlaylistPattern() {
+        PrincipalController principal = GlobalState.getPrincipalController();
+        if (principal != null && trackNameLabel != null) {
+            principal.refreshPlaylistWaveform(trackNameLabel.getText());
+        }
+    }
+
     private void handleMouseClick(MouseEvent event) {
         Button clickedButton = (Button) event.getSource();
         StepData data = (StepData) clickedButton.getUserData();
@@ -119,6 +132,7 @@ public class ChannelRackRowController {
                 clickedButton.getStyleClass().remove("step-button-on");
             }
             markDirty();
+            refreshPlaylistPattern();
 
         } else if (event.getButton() == MouseButton.SECONDARY) {
             showMenu(clickedButton, data, event.getScreenX(), event.getScreenY());
@@ -128,6 +142,13 @@ public class ChannelRackRowController {
     // MENÚ DE STEPS
 
     private void showMenu(Button btn, StepData data, double x, double y) {
+        // The row preview uses the last step whose menu was opened, so
+        // auditioning the sample reflects changes such as pitch or duration.
+        int stepIndex = stepButtons.indexOf(btn);
+        if (stepIndex >= 0) {
+            previewReferenceStep = stepIndex;
+        }
+
         ContextMenu menu = new ContextMenu();
         menu.getStyleClass().add("context-menu");
 
@@ -200,7 +221,10 @@ public class ChannelRackRowController {
         menu.getItems().add(volItem);
 
         menu.show(btn, x, y);
-        menu.setOnHidden(e -> markDirty());
+        menu.setOnHidden(e -> {
+            markDirty();
+            refreshPlaylistPattern();
+        });
 
         // --- SECCIÓN 5: DURACIÓN (Slider) ---
         // Rango: 0.01 (1%) a 1.0 (100%)
@@ -208,8 +232,16 @@ public class ChannelRackRowController {
         Label durationLabel = new Label("Duration: " + (int)(data.getDurationFactor()*100) + "%");
 
         durationSlider.valueProperty().addListener((obs, oldVal, newVal) -> {
-            data.setDurationFactor(newVal.doubleValue());
-            durationLabel.setText("Duración: " + (int)(newVal.doubleValue()*100) + "%");
+            double value = newVal.doubleValue();
+            if (pianoRollEnabled) {
+                // Piano-roll patterns have no per-step duration: the slider
+                // acts as the row-wide duration scale for the melody.
+                applyToAllSteps(d -> d.setDurationFactor(value));
+            } else {
+                data.setDurationFactor(value);
+            }
+            durationLabel.setText("Duración: " + (int) (value * 100) + "%");
+            refreshPlaylistPattern();
         });
 
         VBox durationBox = new VBox(durationLabel, durationSlider);
@@ -302,6 +334,10 @@ public class ChannelRackRowController {
                 menu.hide();
             }
         });
+
+        menu.getItems().add(new SeparatorMenuItem());
+
+        addClipColorSelector(menu);
 
         menu.getItems().add(new SeparatorMenuItem());
 
@@ -411,6 +447,7 @@ public class ChannelRackRowController {
             double val = newVal.doubleValue();
             durLabel.setText("All Duration: " + (int)(val*100) + "%");
             applyToAllSteps(d -> d.setDurationFactor(val));
+            refreshPlaylistPattern();
         });
         addSliderToMenu(menu, durLabel, durSlider);
         // 2.6 DELAY GLOBAL
@@ -435,8 +472,64 @@ public class ChannelRackRowController {
         });
         addSliderToMenu(menu, panLabel, panSlider);
         menu.show(trackNameLabel, x, y);
-        menu.setOnHidden(e -> markDirty());
+        menu.setOnHidden(e -> {
+            markDirty();
+            refreshPlaylistPattern();
+        });
         renameField.requestFocus();
+    }
+
+    /**
+     * Pequeña paleta de colores para los bloques de este sonido en la Playlist.
+     * "Auto" vuelve al color derivado del nombre del patrón.
+     */
+    private void addClipColorSelector(ContextMenu menu) {
+        String current = ClipColors.normalize(clipColor);
+        boolean autoSelected = current == null;
+
+        Label title = new Label("Block color");
+        title.setStyle("-fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 11px;");
+
+        Button autoButton = new Button("Auto");
+        autoButton.setStyle("-fx-background-color: transparent; -fx-text-fill: "
+                + (autoSelected ? "#FFFFFF" : "#8A8A8A")
+                + "; -fx-font-size: 10px; -fx-padding: 0 2 0 2; -fx-cursor: hand;"
+                + (autoSelected ? " -fx-underline: true;" : ""));
+        autoButton.setOnAction(e -> {
+            setClipColor("");
+            menu.hide();
+        });
+
+        HBox header = new HBox(8, title, autoButton);
+        header.setAlignment(Pos.CENTER_LEFT);
+
+        FlowPane swatches = new FlowPane(5, 5);
+        swatches.setPrefWrapLength(100);
+        for (String hex : ClipColors.PALETTE) {
+            Button swatch = new Button();
+            boolean selected = hex.equals(current);
+            swatch.setMinSize(16, 16);
+            swatch.setPrefSize(16, 16);
+            swatch.setMaxSize(16, 16);
+            swatch.setStyle("-fx-background-color: " + hex + ";"
+                    + " -fx-background-radius: 3; -fx-border-radius: 3;"
+                    + " -fx-border-color: " + (selected ? "#FFFFFF" : "#1E1E1E") + ";"
+                    + " -fx-border-width: " + (selected ? 2 : 1) + ";"
+                    + " -fx-padding: 0; -fx-cursor: hand;");
+            swatch.setTooltip(new Tooltip(hex));
+            swatch.setOnAction(e -> {
+                setClipColor(hex);
+                menu.hide();
+            });
+            swatches.getChildren().add(swatch);
+        }
+
+        VBox colorBox = new VBox(6, header, swatches);
+        colorBox.setPadding(new Insets(8, 10, 8, 10));
+        CustomMenuItem colorItem = new CustomMenuItem(colorBox);
+        colorItem.setHideOnClick(false);
+        colorItem.setStyle("-fx-background-color: transparent;");
+        menu.getItems().add(colorItem);
     }
 
     private void addSliderToMenu(ContextMenu menu, Label label, Slider slider) {
@@ -449,7 +542,7 @@ public class ChannelRackRowController {
     }
  
     public StepData getStepData(int step) {
-        if (step < 0 || step >= stepButtons.size()) return null;
+        if (stepButtons == null || step < 0 || step >= stepButtons.size()) return null;
         return (StepData) stepButtons.get(step).getUserData();
     }
 
@@ -468,8 +561,9 @@ public class ChannelRackRowController {
 
     public void setSample(Sample sample) {
         this.mySample = sample;
-        // Poner nombre
-        // this.trackNameLabel.setText("Sample " + sample.hashCode());
+        if (trackNameLabel != null) {
+            refreshPlaylistPattern();
+        }
     }
  
     public Sample getSample() {
@@ -483,6 +577,32 @@ public class ChannelRackRowController {
     public void setMono(boolean mono) {
         this.mono = mono;
         markDirty();
+        refreshPlaylistPattern();
+    }
+
+    public String getClipColor() {
+        return clipColor;
+    }
+
+    /** Color elegido para los bloques en la Playlist ("" = automático). */
+    public void setClipColor(String color) {
+        String normalized = ClipColors.normalize(color);
+        String next = normalized == null ? "" : normalized;
+        if (next.equals(clipColor)) {
+            return;
+        }
+        clipColor = next;
+        markDirty();
+        PrincipalController principal = GlobalState.getPrincipalController();
+        if (principal != null && trackNameLabel != null) {
+            principal.refreshPlaylistClipColor(trackNameLabel.getText());
+        }
+    }
+
+    /** Restaura el color guardado en un proyecto sin marcar cambios. */
+    public void restoreClipColor(String color) {
+        String normalized = ClipColors.normalize(color);
+        clipColor = normalized == null ? "" : normalized;
     }
 
     public boolean isMuted() {
@@ -495,10 +615,18 @@ public class ChannelRackRowController {
      */
     public void setMuted(boolean muted) {
         this.mute = muted;
-        if (muted) {
-            muteRowButtom.setStyle("-fx-text-fill: black; -fx-font-weight: normal; -fx-background-color: #ffffff");
+        updateMuteButtonStyle();
+    }
+
+    /** Updates the mute button appearance through CSS classes so hover works. */
+    private void updateMuteButtonStyle() {
+        if (muteRowButtom == null) {
+            return;
+        }
+        if (mute) {
+            muteRowButtom.getStyleClass().add("channel-rack-action-button-muted");
         } else {
-            muteRowButtom.setStyle("-fx-text-fill: white; -fx-font-weight: bold;-fx-background-color: #041200");
+            muteRowButtom.getStyleClass().remove("channel-rack-action-button-muted");
         }
     }
 
@@ -572,6 +700,7 @@ public class ChannelRackRowController {
         this.pianoRollEnabled = enabled;
         updatePianoRollBadge();
         markDirty();
+        refreshPlaylistPattern();
     }
 
     public List<PianoRollNote> getPianoRollNotes() {
@@ -587,6 +716,7 @@ public class ChannelRackRowController {
         pianoRollEnabled = true;
         updatePianoRollBadge();
         markDirty();
+        refreshPlaylistPattern();
     }
 
     /** Restores a project without marking it as modified. */
@@ -618,8 +748,8 @@ public class ChannelRackRowController {
     /**
      * Builds the StepData used to play a piano-roll note. The note length is
      * converted to a duration factor so the sample is cut at the end of the
-     * drawn note, while volume, attack, release and pan follow the row's
-     * global settings (step 1 is used as the reference).
+     * drawn note, scaled by the row's Duration setting; volume, attack, release
+     * and pan follow the row's global settings (step 1 is the reference).
      */
     public StepData buildPianoRollStepData(PianoRollNote note, double stepDurationMillis) {
         StepData data = new StepData();
@@ -644,10 +774,22 @@ public class ChannelRackRowController {
         if (mySample != null && mySample.getLength() > 0 && stepDurationMillis > 0) {
             double noteSeconds = note.getLengthSteps() * stepDurationMillis / 1000.0;
             double sampleSeconds = mySample.getLength() / 44100.0;
-            double factor = noteSeconds / sampleSeconds;
+            double factor = (noteSeconds / sampleSeconds) * getPianoRollDurationFactor();
             data.setDurationFactor(Math.max(0.01, Math.min(1.0, factor)));
         }
         return data;
+    }
+
+    /**
+     * Row-wide Duration scale applied to piano-roll notes. Step 1 is the
+     * reference used for the row's global envelope settings.
+     */
+    public double getPianoRollDurationFactor() {
+        StepData reference = getStepData(0);
+        if (reference == null) {
+            return 1.0;
+        }
+        return Math.max(0.01, Math.min(1.0, reference.getDurationFactor()));
     }
 
     /**
@@ -722,13 +864,15 @@ public class ChannelRackRowController {
             }
             stage.setTitle("Piano Roll - " + getTrackName());
 
-            Scene scene = new Scene(root, 1180, 720);
+            Scene scene = new Scene(root, 1280, 800);
             java.net.URL css = getClass().getResource("/org/example/tunesfx/styles.css");
             if (css != null) {
                 scene.getStylesheets().add(css.toExternalForm());
             }
             stage.setScene(scene);
-            stage.setResizable(false);
+            stage.setResizable(true);
+            stage.setMinWidth(900);
+            stage.setMinHeight(520);
             stage.setOnHidden(e -> {
                 controller.stopPreview();
                 // Opening and closing without changes must not replace the
@@ -800,7 +944,11 @@ public class ChannelRackRowController {
     }
 
     public int getStepCount() {
-        return NUM_STEPS;
+        int steps = NUM_STEPS;
+        if (pianoRollEnabled) {
+            steps = Math.max(steps, getPianoRollLengthSteps());
+        }
+        return steps;
     }
 
     private String formatPanLabel(double val) {
@@ -817,13 +965,13 @@ public class ChannelRackRowController {
         if (mute) {
             applyToAllSteps(d -> d.setVolume(1));
             mute = false;
-            muteRowButtom.setStyle("-fx-text-fill: white; -fx-font-weight: bold;-fx-background-color: #041200");
         } else {
             applyToAllSteps(d -> d.setVolume(0));
             mute = true;
-            muteRowButtom.setStyle("-fx-text-fill: black; -fx-font-weight: normal; -fx-background-color: #ffffff");
         }
+        updateMuteButtonStyle();
         markDirty();
+        refreshPlaylistPattern();
     }
 
     public void handlePlayRow(ActionEvent actionEvent) {
@@ -837,9 +985,7 @@ public class ChannelRackRowController {
         }
         new Thread(() -> {
             try {
-                StepData previewData = new StepData();
-                previewData.setVolume(1.0);
-                previewData.setSemitoneOffset(0);
+                StepData previewData = buildSamplePreviewStepData();
                 Object voiceOwner = previewVoiceOwner;
                 if (mono) {
                     org.example.tunesfx.audio.SamplePlayer.stopAll(voiceOwner);
@@ -851,6 +997,28 @@ public class ChannelRackRowController {
                 e.printStackTrace();
             }
         }).start();
+    }
+
+    /**
+     * Builds the settings used by the row's sample preview button. It mirrors
+     * the last step edited from the context menu (pitch, duration, envelope,
+     * volume and pan), falling back to step 1.
+     */
+    private StepData buildSamplePreviewStepData() {
+        StepData preview = new StepData();
+        StepData reference = getStepData(previewReferenceStep);
+        if (reference == null) {
+            reference = getStepData(0);
+        }
+        if (reference != null) {
+            preview.setAttack(reference.getAttack());
+            preview.setRelease(reference.getRelease());
+            preview.setVolume(mute ? 0.0 : reference.getVolume());
+            preview.setDurationFactor(reference.getDurationFactor());
+            preview.setPan(reference.getPan());
+            preview.setSemitoneOffset(reference.getSemitoneOffset());
+        }
+        return preview;
     }
 
     private void previewPianoRollPattern() {

@@ -159,6 +159,7 @@ public class ChannelRackController {
             data.name = row.getTrackName();
             data.mono = row.isMono();
             data.muted = row.isMuted();
+            data.clipColor = row.getClipColor();
 
             Sample sample = row.getSample();
             if (sample != null && sample.getData() != null) {
@@ -219,6 +220,7 @@ public class ChannelRackController {
             row.setTrackName(data.name == null || data.name.isBlank() ? "Sample" : data.name);
             row.setMono(data.mono);
             row.setMuted(data.muted);
+            row.restoreClipColor(data.clipColor);
 
             if (data.steps != null) {
                 int count = Math.min(data.steps.length, row.getStepCount());
@@ -360,6 +362,10 @@ public class ChannelRackController {
     }
 
     private void schedulePatternPlayback(ChannelRackRowController row, double offsetSteps) {
+        // Un patrón nuevo en la misma fila sustituye al anterior: cancela sus
+        // transiciones pendientes y sus voces para no dejar notas huérfanas.
+        stopPatternPlayback(row);
+
         double bpm = GlobalState.getBpm();
         double stepDurationMillis = (60000.0 / bpm) / 4.0;
         Sample sample = row.getSample();

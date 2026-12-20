@@ -9,7 +9,7 @@
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
 
-<BorderPane prefHeight="720.0" prefWidth="1180.0" styleClass="piano-roll-root" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1" fx:controller="org.example.tunesfx.controller.PianoRollController">
+<BorderPane prefHeight="800.0" prefWidth="1280.0" styleClass="piano-roll-root" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1" fx:controller="org.example.tunesfx.controller.PianoRollController">
     <top>
         <HBox alignment="CENTER_LEFT" spacing="10" styleClass="piano-roll-toolbar">
             <children>
@@ -23,26 +23,49 @@
         </HBox>
     </top>
     <center>
-        <HBox>
+        <VBox>
             <children>
-                <VBox fx:id="pianoKeys" spacing="0" styleClass="piano-roll-keys" />
-                <ScrollPane fitToHeight="true" fitToWidth="false" hbarPolicy="AS_NEEDED" styleClass="piano-roll-scroll" vbarPolicy="NEVER" HBox.hgrow="ALWAYS">
-                    <content>
-                        <VBox styleClass="piano-roll-content">
-                            <children>
-                                <Pane fx:id="gridPane" styleClass="piano-roll-grid" />
-                                <VBox minHeight="110.0" styleClass="piano-roll-velocity-lane" VBox.vgrow="ALWAYS">
+                <HBox VBox.vgrow="ALWAYS">
+                    <children>
+                        <ScrollPane fx:id="keysScroll" fitToHeight="false" fitToWidth="true" hbarPolicy="NEVER" maxWidth="88.0" minWidth="88.0" prefWidth="88.0" styleClass="piano-roll-keys-scroll" vbarPolicy="NEVER">
+                            <content>
+                                <VBox spacing="0">
                                     <children>
-                                        <Label styleClass="piano-roll-velocity-title" text="Velocity" />
-                                        <Pane fx:id="velocityPane" styleClass="piano-roll-velocity-pane" VBox.vgrow="ALWAYS" />
+                                        <VBox fx:id="pianoKeys" spacing="0" styleClass="piano-roll-keys" />
+                                        <Region fx:id="keysSpacer" />
                                     </children>
                                 </VBox>
+                            </content>
+                        </ScrollPane>
+                        <ScrollPane fx:id="gridScroll" fitToHeight="false" fitToWidth="false" hbarPolicy="ALWAYS" minHeight="0.0" styleClass="piano-roll-grid-scroll" vbarPolicy="AS_NEEDED" HBox.hgrow="ALWAYS">
+                            <content>
+                                <Pane fx:id="gridPane" styleClass="piano-roll-grid" />
+                            </content>
+                        </ScrollPane>
+                    </children>
+                </HBox>
+                <HBox VBox.vgrow="NEVER">
+                    <children>
+                        <Region fx:id="velocityLeftSpacer" minWidth="88.0" prefWidth="88.0" maxWidth="88.0" />
+                        <VBox fx:id="velocityLane" maxHeight="160.0" minHeight="110.0" prefHeight="140.0" styleClass="piano-roll-velocity-lane" HBox.hgrow="ALWAYS">
+                            <children>
+                                <Label styleClass="piano-roll-velocity-title" text="Velocity" />
+                                <ScrollPane fx:id="velocityScroll" fitToHeight="true" fitToWidth="false" hbarPolicy="NEVER" styleClass="piano-roll-velocity-scroll" vbarPolicy="NEVER" VBox.vgrow="ALWAYS">
+                                    <content>
+                                        <HBox>
+                                            <children>
+                                                <Pane fx:id="velocityPane" styleClass="piano-roll-velocity-pane" />
+                                                <Region fx:id="velocitySpacer" />
+                                            </children>
+                                        </HBox>
+                                    </content>
+                                </ScrollPane>
                             </children>
                         </VBox>
-                    </content>
-                </ScrollPane>
+                    </children>
+                </HBox>
             </children>
-        </HBox>
+        </VBox>
     </center>
     <bottom>
         <Label fx:id="statusLabel" maxWidth="1.7976931348623157E308" styleClass="piano-roll-status" text="0 notes" />

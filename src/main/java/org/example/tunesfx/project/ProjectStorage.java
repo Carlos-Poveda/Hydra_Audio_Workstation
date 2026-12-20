@@ -32,7 +32,7 @@ import java.util.zip.GZIPOutputStream;
 public final class ProjectStorage {
 
     private static final int MAGIC = 0x48594452; // "HYDR"
-    private static final int FORMAT_VERSION = 3;
+    private static final int FORMAT_VERSION = 4;
     private static final int MIN_FORMAT_VERSION = 1;
     private static final int MAX_PIANO_ROLL_NOTES = 100_000;
     private static final String PROJECT_EXTENSION = ".hydra";
@@ -198,6 +198,7 @@ public final class ProjectStorage {
                     out.writeInt(note.getSemitoneOffset());
                     out.writeDouble(note.getVelocity());
                 }
+                out.writeUTF(limit(row.clipColor == null ? "" : row.clipColor));
             }
 
             out.writeInt(data.clips.size());
@@ -289,6 +290,9 @@ public final class ProjectStorage {
                         }
                         row.pianoRollNotes.add(note);
                     }
+                }
+                if (version >= 4) {
+                    row.clipColor = in.readUTF();
                 }
 
                 data.rows.add(row);

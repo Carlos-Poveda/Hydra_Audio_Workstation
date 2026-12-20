@@ -954,3 +954,94 @@
     -fx-border-width: 1;
     -fx-border-radius: 2;
 }
+
+/* --- Piano roll vertical scrolling --- */
+.piano-roll-keys-scroll {
+    -fx-background: #111111;
+    -fx-background-color: #111111;
+    -fx-padding: 0;
+}
+
+.piano-roll-keys-scroll > .viewport {
+    -fx-background-color: #111111;
+}
+
+.piano-roll-grid-scroll {
+    -fx-background: #1E1E1E;
+    -fx-background-color: #1E1E1E;
+    -fx-padding: 0;
+}
+
+.piano-roll-grid-scroll > .viewport {
+    -fx-background-color: #1E1E1E;
+}
+.piano-roll-velocity-scroll {
+    -fx-background: #1B1B1B;
+    -fx-background-color: #1B1B1B;
+    -fx-padding: 0;
+}
+
+.piano-roll-velocity-scroll > .viewport {
+    -fx-background-color: #1B1B1B;
+}
+/* --- Channel Rack step-button hover --- */
+.step-button:hover {
+    -fx-background-color: #5A5A5A;
+    -fx-border-color: #8A8A8A;
+    -fx-cursor: hand;
+}
+
+.step-button-on:hover {
+    -fx-background-color: #08C518;
+    -fx-border-color: #8CFF96;
+}
+
+.step-button-playhead:hover {
+    -fx-border-color: #FFFFFF;
+    -fx-border-width: 2;
+}
+/* --- Channel Rack left action buttons (P / M / X) --- */
+.channel-rack-action-button {
+    -fx-background-color: #041200;
+    -fx-background-radius: 4;
+    -fx-border-color: transparent;
+    -fx-border-radius: 4;
+    -fx-border-width: 1;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+
+.channel-rack-action-button:hover {
+    -fx-background-color: #1d5c12;
+    -fx-border-color: #7dff6a;
+    -fx-text-fill: white;
+}
+
+.channel-rack-action-button:pressed {
+    -fx-background-color: #0e3308;
+}
+
+.channel-rack-action-button-danger:hover {
+    -fx-background-color: #6b1010;
+    -fx-border-color: #ff8a8a;
+}
+
+.channel-rack-action-button-danger:pressed {
+    -fx-background-color: #3d0808;
+}
+
+.channel-rack-action-button-muted {
+    -fx-background-color: #ffffff;
+    -fx-text-fill: black;
+    -fx-font-weight: normal;
+}
+
+.channel-rack-action-button-muted:hover {
+    -fx-background-color: #d9f2d2;
+    -fx-border-color: #7dff6a;
+    -fx-text-fill: black;
+}
+.channel-rack-action-button-muted:pressed {
+    -fx-background-color: #b8e6ad;
+}

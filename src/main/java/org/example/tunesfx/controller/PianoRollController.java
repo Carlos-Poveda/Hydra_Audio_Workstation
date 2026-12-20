@@ -3,11 +3,13 @@ package org.example.tunesfx.controller;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
+import javafx.beans.binding.Bindings;
 import javafx.fxml.FXML;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Pane;
@@ -29,19 +31,20 @@ import java.util.List;
 import java.util.Map;
 
 /**
-* El eje vertical corresponde al tono (dos octavas en torno a la muestra original),
- * mientras que el eje horizontal representa el tiempo, medido en pasos de semicorchea. Las notas pueden
+ * El eje vertical corresponde al tono (cuatro octavas en torno a la muestra original),
+ * mientras que el eje horizontal representa el tiempo, medido en pasos de semicorchea (8 compases). Las notas pueden
  * dibujarse, desplazarse, redimensionarse y eliminarse mediante el ratón. Al cerrar la ventana o guardar mediante el botón,
  * el patrón se aplica a la fila correspondiente en el Channel Rack, sustituyendo su patrón de pasos.
  */
 public class PianoRollController {
 
-    public static final int MAX_STEPS = 64;
+    public static final int MAX_STEPS = 128;
     private static final int STEPS_PER_BAR = 16;
     private static final double CELL_WIDTH = 24.0;
     private static final double ROW_HEIGHT = 18.0;
-    private static final int HIGHEST_SEMITONE = 12;
-    private static final int LOWEST_SEMITONE = -12;
+    private static final double KEY_COLUMN_WIDTH = 88.0;
+    private static final int HIGHEST_SEMITONE = 24;
+    private static final int LOWEST_SEMITONE = -24;
     private static final int ROW_COUNT = HIGHEST_SEMITONE - LOWEST_SEMITONE + 1;
     private static final int RESIZE_EDGE = 8;
     private static final double FALLBACK_VELOCITY_HEIGHT = 120.0;
@@ -57,6 +60,13 @@ public class PianoRollController {
     @FXML private Pane gridPane;
     @FXML private Pane velocityPane;
     @FXML private Button previewButton;
+    @FXML private ScrollPane keysScroll;
+    @FXML private ScrollPane gridScroll;
+    @FXML private ScrollPane velocityScroll;
+    @FXML private VBox velocityLane;
+    @FXML private Region keysSpacer;
+    @FXML private Region velocityLeftSpacer;
+    @FXML private Region velocitySpacer;
 
     private final List<PianoRollNote> notes = new ArrayList<>();
     private final List<Region> noteNodes = new ArrayList<>();
@@ -85,11 +95,13 @@ public class PianoRollController {
     private int previewStep;
     private boolean previewEnabled = true;
     private boolean modified;
+    private boolean initialViewCentered;
 
     @FXML
     public void initialize() {
         buildKeyboard();
         buildGrid();
+        setupScrollSynchronization();
 
         gridPane.setOnMousePressed(this::handleGridPressed);
         gridPane.setOnMouseDragged(this::handleGridDragged);
@@ -204,9 +216,9 @@ public class PianoRollController {
         for (int semitone = HIGHEST_SEMITONE; semitone >= LOWEST_SEMITONE; semitone--) {
             Label key = new Label(noteName(semitone));
             key.setAlignment(Pos.CENTER_LEFT);
-            key.setMinSize(76, ROW_HEIGHT);
-            key.setPrefSize(76, ROW_HEIGHT);
-            key.setMaxSize(76, ROW_HEIGHT);
+            key.setMinSize(KEY_COLUMN_WIDTH, ROW_HEIGHT);
+            key.setPrefSize(KEY_COLUMN_WIDTH, ROW_HEIGHT);
+            key.setMaxSize(KEY_COLUMN_WIDTH, ROW_HEIGHT);
             key.getStyleClass().add("piano-roll-key");
             key.getStyleClass().add(isBlackKey(semitone)
                     ? "piano-roll-key-black"
@@ -237,6 +249,77 @@ public class PianoRollController {
     }
 
     // ------------------------------------------------------------------- grid
+
+    /**
+     * Keeps the piano keys vertically aligned with the note grid and centers
+     * the initial view around the existing melody (or the original pitch when
+     * the pattern is empty).
+     */
+    private void setupScrollSynchronization() {
+        if (keysScroll != null && gridScroll != null) {
+            keysScroll.vvalueProperty().bindBidirectional(gridScroll.vvalueProperty());
+            gridScroll.viewportBoundsProperty().addListener((observable, oldBounds, bounds) -> {
+                if (!initialViewCentered && bounds.getHeight() > 0) {
+                    initialViewCentered = true;
+                    centerInitialView();
+                }
+            });
+        }
+        if (velocityScroll != null && gridScroll != null) {
+            velocityScroll.hvalueProperty().bindBidirectional(gridScroll.hvalueProperty());
+        }
+        if (keysSpacer != null && gridScroll != null) {
+            // The grid has a horizontal scrollbar; extend the keys column by
+            // that same amount so both vertical scroll ranges match exactly.
+            keysSpacer.prefHeightProperty().bind(Bindings.createDoubleBinding(() ->
+                            Math.max(0.0, gridScroll.getHeight()
+                                    - gridScroll.getViewportBounds().getHeight()),
+                    gridScroll.heightProperty(), gridScroll.viewportBoundsProperty()));
+            keysSpacer.minHeightProperty().bind(keysSpacer.prefHeightProperty());
+            keysSpacer.maxHeightProperty().bind(keysSpacer.prefHeightProperty());
+        }
+        if (velocitySpacer != null && gridScroll != null) {
+            // Compensate for the grid's vertical scrollbar so the velocity lane
+            // keeps the exact same horizontal scroll range.
+            velocitySpacer.prefWidthProperty().bind(Bindings.createDoubleBinding(() ->
+                            Math.max(0.0, gridScroll.getWidth()
+                                    - gridScroll.getViewportBounds().getWidth()),
+                    gridScroll.widthProperty(), gridScroll.viewportBoundsProperty()));
+            velocitySpacer.minWidthProperty().bind(velocitySpacer.prefWidthProperty());
+            velocitySpacer.maxWidthProperty().bind(velocitySpacer.prefWidthProperty());
+        }
+        if (velocityLeftSpacer != null && keysScroll != null) {
+            velocityLeftSpacer.prefWidthProperty().bind(keysScroll.widthProperty());
+            velocityLeftSpacer.minWidthProperty().bind(keysScroll.widthProperty());
+            velocityLeftSpacer.maxWidthProperty().bind(keysScroll.widthProperty());
+        }
+    }
+
+    private void centerInitialView() {
+        if (gridScroll == null) {
+            return;
+        }
+        double viewportHeight = gridScroll.getViewportBounds().getHeight();
+        if (viewportHeight <= 0) {
+            return;
+        }
+        int focusSemitone = 0;
+        if (!notes.isEmpty()) {
+            double sum = 0.0;
+            for (PianoRollNote note : notes) {
+                sum += note.getSemitoneOffset();
+            }
+            focusSemitone = (int) Math.round(sum / notes.size());
+        }
+        double contentHeight = ROW_COUNT * ROW_HEIGHT;
+        double maxScroll = Math.max(0.0, contentHeight - viewportHeight);
+        if (maxScroll <= 0) {
+            gridScroll.setVvalue(0);
+            return;
+        }
+        double target = noteY(focusSemitone) + ROW_HEIGHT / 2.0 - viewportHeight / 2.0;
+        gridScroll.setVvalue(Math.max(0.0, Math.min(1.0, target / maxScroll)));
+    }
 
     private void buildGrid() {
         double width = MAX_STEPS * CELL_WIDTH;

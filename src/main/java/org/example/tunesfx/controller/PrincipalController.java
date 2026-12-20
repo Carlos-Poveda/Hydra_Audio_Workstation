@@ -34,9 +34,14 @@ import javafx.util.Duration;
 import javafx.util.StringConverter;
 import org.example.tunesfx.audio.AudioCoordinator;
 import org.example.tunesfx.audio.AudioSettingsDialog;
+import org.example.tunesfx.audio.PianoRollNote;
 import org.example.tunesfx.audio.PlaylistItem;
+import org.example.tunesfx.audio.Sample;
+import org.example.tunesfx.audio.StepData;
 import org.example.tunesfx.project.ProjectData;
 import org.example.tunesfx.project.ProjectStorage;
+import org.example.tunesfx.ui.PlaylistClipEvent;
+import org.example.tunesfx.ui.PlaylistClipView;
 import org.example.tunesfx.utils.AudioExporter;
 import org.example.tunesfx.utils.GlobalState;
 
@@ -46,7 +51,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.prefs.Preferences;
 
 public class PrincipalController {
@@ -90,6 +99,9 @@ public class PrincipalController {
     private Timeline songTimeline; // El "reloj" maestro de la Playlist
     private double currentPlayheadX = 0; // Posición X actual del cursor
     private double previousPlayheadX = 0; // Para recordar dónde estábamos antes
+    // Último bloque que arrancó cada patrón. Sirve para que el final de un
+    // bloque antiguo no detenga a otro bloque del mismo patrón que ya empezó.
+    private final Map<String, PlaylistItem> activePatternClips = new HashMap<>();
 
     // Persistencia de proyectos
     private String currentProjectName = "Default";
@@ -101,7 +113,7 @@ public class PrincipalController {
     // Variables para el diseño de la rejilla
     private final int CELL_WIDTH = 40;   // Ancho de cada celda de tiempo (1 tiempo/beat)
     private static final int BEATS_PER_BAR = 4; // Tiempos que forman un compás
-    private final int TRACK_HEIGHT = 40; // Alto de cada pista
+    private final int TRACK_HEIGHT = 60; // Alto de cada pista
     private final int NUM_TRACKS = 40;   // Pistas iniciales
     private final int NUM_BEATS = 400;    // Celdas de tiempo iniciales (400 tiempos = 100 compases)
 
@@ -174,6 +186,8 @@ public class PrincipalController {
                 markProjectDirty();
             }
         });
+        // La duración dibujada de los samples en pasos depende del BPM.
+        GlobalState.bpmProperty().addListener((obs, oldVal, newVal) -> refreshAllPlaylistPatterns());
 
         // Shortcuts del teclado
         Platform.runLater(() -> {
@@ -295,9 +309,13 @@ public class PrincipalController {
 
         if (songTimeline.getStatus() == Animation.Status.RUNNING) {
             songTimeline.pause();
+            // Los patrones se programan con PauseTransition independientes del
+            // timeline: hay que pararlos también al pausar o seguirían sonando.
+            stopPatternPlayback();
             setSongPlaying(false);
         } else {
             songTimeline.play();
+            startPatternsAt(currentPlayheadX);
             setSongPlaying(true);
         }
     }
@@ -351,11 +369,177 @@ public class PrincipalController {
         alert.showAndWait();
     }
 
+    /**
+     * Actualiza el color de los bloques de la Playlist de un patrón cuando se
+     * elige un color distinto en su fila del Channel Rack.
+     */
+    public void refreshPlaylistClipColor(String patternName) {
+        if (patternName == null || patternName.isBlank() || playlistGridContent == null) {
+            return;
+        }
+        ChannelRackController rack = GlobalState.getChannelRackController();
+        ChannelRackRowController row = rack == null ? null : rack.findRowController(patternName);
+        String color = row == null ? null : row.getClipColor();
+        for (javafx.scene.Node node : playlistGridContent.getChildren()) {
+            if (node instanceof PlaylistClipView clip
+                    && node.getUserData() instanceof PlaylistItem item
+                    && patternName.equals(item.getPatternName())) {
+                clip.setClipColor(color);
+            }
+        }
+    }
+
     public void addPatternFromSample(String patternName) {
         if (!patternListView.getItems().contains(patternName)) {
             patternListView.getItems().add(patternName);
             markProjectDirty();
         }
+    }
+
+    /**
+     * Actualiza la representación de los bloques de la Playlist de un patrón
+     * cuando cambia su fila en el Channel Rack, el Piano Roll o su sample.
+     */
+    public void refreshPlaylistWaveform(String patternName) {
+        if (patternName == null || patternName.isBlank() || playlistGridContent == null) {
+            return;
+        }
+        ChannelRackController rack = GlobalState.getChannelRackController();
+        ChannelRackRowController row = rack == null ? null : rack.findRowController(patternName);
+        Sample sample = row == null ? null : row.getSample();
+        List<PlaylistClipEvent> events = row == null ? null : buildPatternEvents(row);
+        for (javafx.scene.Node node : playlistGridContent.getChildren()) {
+            if (node instanceof PlaylistClipView clip
+                    && node.getUserData() instanceof PlaylistItem item
+                    && patternName.equals(item.getPatternName())) {
+                clip.setSample(sample);
+                clip.setPatternEvents(events);
+            }
+        }
+    }
+
+    private void refreshAllPlaylistPatterns() {
+        if (playlistGridContent == null) {
+            return;
+        }
+        Set<String> patterns = new HashSet<>();
+        for (javafx.scene.Node node : playlistGridContent.getChildren()) {
+            if (node.getUserData() instanceof PlaylistItem item
+                    && item.getPatternName() != null && !item.getPatternName().isBlank()) {
+                patterns.add(item.getPatternName());
+            }
+        }
+        for (String pattern : patterns) {
+            refreshPlaylistWaveform(pattern);
+        }
+    }
+
+    /**
+     * Convierte el contenido actual de una fila en eventos visuales: pasos
+     * activos del Channel Rack o notas del Piano Roll. Las duraciones se
+     * calculan como suenan realmente (longitud del sample, durationFactor,
+     * pitch y corte mono al siguiente disparo).
+     */
+    private static List<PlaylistClipEvent> buildPatternEvents(ChannelRackRowController row) {
+        List<PlaylistClipEvent> events = new ArrayList<>();
+        if (row == null) {
+            return events;
+        }
+
+        double bpm = Math.max(1.0, GlobalState.getBpm());
+        double stepSeconds = (60.0 / bpm) / 4.0;
+        Sample sample = row.getSample();
+
+        if (row.hasPianoRoll()) {
+            List<PianoRollNote> notes = row.getPianoRollNotes();
+            if (notes.isEmpty()) {
+                return events;
+            }
+            List<Integer> starts = new ArrayList<>();
+            for (PianoRollNote note : notes) {
+                if (!starts.contains(note.getStartStep())) {
+                    starts.add(note.getStartStep());
+                }
+            }
+            Collections.sort(starts);
+
+            for (PianoRollNote note : notes) {
+                int startStep = note.getStartStep();
+                double pitch = Math.pow(2.0, note.getSemitoneOffset() / 12.0);
+                double lengthSteps = note.getLengthSteps();
+                if (sample != null && sample.getLength() > 0) {
+                    double sampleSeconds = sample.getLength() / 44100.0;
+                    double noteSeconds = note.getLengthSteps() * stepSeconds;
+                    double factor = sampleSeconds > 0
+                            ? Math.max(0.01, Math.min(1.0, noteSeconds / sampleSeconds))
+                            : 1.0;
+                    factor *= row.getPianoRollDurationFactor();
+                    lengthSteps = effectiveSampleSeconds(sample, factor, pitch) / stepSeconds;
+                }
+                if (row.isMono()) {
+                    Integer nextStart = nextStartStep(starts, startStep);
+                    if (nextStart != null) {
+                        lengthSteps = Math.min(lengthSteps, nextStart - startStep);
+                    }
+                }
+                events.add(new PlaylistClipEvent(startStep, Math.max(0.05, lengthSteps),
+                        note.getSemitoneOffset(), note.getVelocity()));
+            }
+            return events;
+        }
+
+        List<Integer> activeSteps = new ArrayList<>();
+        for (int i = 0; i < row.getStepCount(); i++) {
+            StepData data = row.getStepData(i);
+            if (data != null && data.isActive()) {
+                activeSteps.add(i);
+            }
+        }
+        for (int idx = 0; idx < activeSteps.size(); idx++) {
+            int step = activeSteps.get(idx);
+            StepData data = row.getStepData(step);
+            double delay = Math.max(0.0, Math.min(1.0, data.getDelay()));
+            double startStep = step + delay;
+            double lengthSteps = 1.0;
+            if (sample != null && sample.getLength() > 0) {
+                double seconds = effectiveSampleSeconds(sample,
+                        data.getDurationFactor(), data.getPitchMultiplier());
+                lengthSteps = seconds / stepSeconds;
+            }
+            if (row.isMono() && idx + 1 < activeSteps.size()) {
+                double nextStep = activeSteps.get(idx + 1);
+                lengthSteps = Math.min(lengthSteps, nextStep - startStep);
+            }
+            events.add(new PlaylistClipEvent(startStep, Math.max(0.05, lengthSteps),
+                    data.getSemitoneOffset(), data.getVolume()));
+        }
+        return events;
+    }
+
+    private static Integer nextStartStep(List<Integer> sortedStarts, int current) {
+        for (Integer start : sortedStarts) {
+            if (start > current) {
+                return start;
+            }
+        }
+        return null;
+    }
+
+    /** Duración real en segundos de un sample tras el envelope y el pitch. */
+    private static double effectiveSampleSeconds(Sample sample, double durationFactor,
+                                                 double pitchMultiplier) {
+        if (sample == null || sample.getLength() <= 0 || pitchMultiplier <= 0) {
+            return 0.0;
+        }
+        int length = sample.getLength();
+        int targetLength = (int) (length * Math.max(0.0, Math.min(1.0, durationFactor)));
+        if (targetLength < 100) {
+            targetLength = 100;
+        }
+        if (targetLength > length) {
+            targetLength = length;
+        }
+        return (targetLength / 44100.0) / pitchMultiplier;
     }
 
     private void setupPlaylist() {
@@ -571,6 +755,7 @@ public class PrincipalController {
             // dos veces (la colisión normal también lo detecta).
             if (x > startX && x < endX) {
                 double offsetBeats = (x - startX) / CELL_WIDTH;
+                activePatternClips.put(item.getPatternName(), item);
                 rack.playSoundByName(item.getPatternName(),
                         offsetBeats * BEATS_PER_BAR);
             }
@@ -578,6 +763,7 @@ public class PrincipalController {
     }
 
     private void stopPatternPlayback() {
+        activePatternClips.clear();
         ChannelRackController rack = GlobalState.getChannelRackController();
         if (rack != null) {
             rack.stopAllPatternPlayback();
@@ -619,21 +805,26 @@ public class PrincipalController {
         double snapX = (item.getStartBeat() - 1) * CELL_WIDTH;
         double snapY = item.getTrackIndex() * TRACK_HEIGHT;
 
-        javafx.scene.layout.StackPane clipContainer = new javafx.scene.layout.StackPane();
+        ChannelRackController rack = GlobalState.getChannelRackController();
+        ChannelRackRowController row = rack == null ? null
+                : rack.findRowController(item.getPatternName());
+        Sample sample = row == null ? null : row.getSample();
+
+        String clipColor = row == null ? null : row.getClipColor();
+        List<PlaylistClipEvent> patternEvents = row == null ? null : buildPatternEvents(row);
+        PlaylistClipView clipContainer = new PlaylistClipView(
+                item.getPatternName(), sample, CELL_WIDTH, clipColor, patternEvents);
 
         clipContainer.setMinWidth(initialWidth);
         clipContainer.setPrefWidth(initialWidth);
         clipContainer.setMaxWidth(initialWidth);
 
+        clipContainer.setMinHeight(TRACK_HEIGHT);
         clipContainer.setPrefHeight(TRACK_HEIGHT);
+        clipContainer.setMaxHeight(TRACK_HEIGHT);
         clipContainer.setLayoutX(snapX);
         clipContainer.setLayoutY(snapY);
         clipContainer.setUserData(item);
-
-        clipContainer.setStyle("-fx-background-color: #4a4a4a; -fx-background-radius: 4; -fx-border-color: #666666; -fx-border-width: 1;");
-        Label nameLabel = new Label(item.getPatternName());
-        nameLabel.setStyle("-fx-text-fill: white; -fx-font-size: 10px; -fx-font-weight: bold;");
-        clipContainer.getChildren().add(nameLabel);
 
         // LÓGICA DE INTERACCIÓN (MOUSE EVENTS)
 
@@ -756,30 +947,41 @@ public class PrincipalController {
     }
 
     private void checkCollisions(double oldX, double newX) {
+        // Primero se cierran los bloques que terminan y después se arrancan
+        // los que empiezan. Si dos bloques del mismo patrón son consecutivos,
+        // el stop del anterior no debe cancelar al que acaba de empezar.
         for (PlaylistItem item : songData) {
-
-            double itemStartX = (item.getStartBeat() - 1) * CELL_WIDTH;
-            double itemEndX = itemStartX + (item.getDurationBars() * CELL_WIDTH * BEATS_PER_BAR);
-
-            if (itemStartX >= oldX && itemStartX < newX) {
-                triggerPattern(item);
-            }
-
+            double itemEndX = (item.getStartBeat() - 1) * CELL_WIDTH
+                    + (item.getDurationBars() * CELL_WIDTH * BEATS_PER_BAR);
             if (itemEndX >= oldX && itemEndX < newX) {
                 stopPattern(item);
+            }
+        }
+        for (PlaylistItem item : songData) {
+            double itemStartX = (item.getStartBeat() - 1) * CELL_WIDTH;
+            if (itemStartX >= oldX && itemStartX < newX) {
+                triggerPattern(item);
             }
         }
     }
 
     // MÉTODO PARA PARAR EL PATRÓN
     private void stopPattern(PlaylistItem item) {
+        String name = item.getPatternName();
+        // Si otro bloque del mismo patrón ya arrancó, este final es de un
+        // bloque anterior y no debe silenciar al que está sonando ahora.
+        if (activePatternClips.get(name) != item) {
+            return;
+        }
+        activePatternClips.remove(name);
         ChannelRackController rack = GlobalState.getChannelRackController();
         if (rack != null) {
-            rack.stopSoundByName(item.getPatternName());
+            rack.stopSoundByName(name);
         }
     }
 
     private void triggerPattern(PlaylistItem item) {
+        activePatternClips.put(item.getPatternName(), item);
         // Pedimos al Channel Rack que suene
         ChannelRackController rack = GlobalState.getChannelRackController();
         if (rack != null) {
@@ -1519,6 +1721,15 @@ public class PrincipalController {
 
             songData.clear();
             clearClipNodes();
+
+            // Restaura primero las filas del rack para que los bloques de la
+            // Playlist puedan dibujar la forma de onda de su sample.
+            ensureRackLoaded();
+            ChannelRackController rack = GlobalState.getChannelRackController();
+            if (rack != null) {
+                rack.restoreRows(data.rows);
+            }
+
             for (ProjectData.ClipData clip : data.clips) {
                 if (clip == null || clip.patternName == null || clip.patternName.isBlank()) {
                     continue;
@@ -1542,12 +1753,6 @@ public class PrincipalController {
                         label.setText(name);
                     }
                 }
-            }
-
-            ensureRackLoaded();
-            ChannelRackController rack = GlobalState.getChannelRackController();
-            if (rack != null) {
-                rack.restoreRows(data.rows);
             }
         } finally {
             loadingProject = false;
