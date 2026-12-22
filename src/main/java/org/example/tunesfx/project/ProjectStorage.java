@@ -32,9 +32,11 @@ import java.util.zip.GZIPOutputStream;
 public final class ProjectStorage {
 
     private static final int MAGIC = 0x48594452; // "HYDR"
-    private static final int FORMAT_VERSION = 4;
+    private static final int FORMAT_VERSION = 9;
     private static final int MIN_FORMAT_VERSION = 1;
     private static final int MAX_PIANO_ROLL_NOTES = 100_000;
+    private static final int MAX_MIXER_SLOTS = 100;
+    private static final int MAX_MIXER_EFFECTS = 10;
     private static final String PROJECT_EXTENSION = ".hydra";
     private static final String LAST_PROJECT_FILE = "last-project.txt";
     private static final String ILLEGAL_CHARS = "[\\\\/:*?\"<>|]";
@@ -199,6 +201,7 @@ public final class ProjectStorage {
                     out.writeDouble(note.getVelocity());
                 }
                 out.writeUTF(limit(row.clipColor == null ? "" : row.clipColor));
+                out.writeInt(row.mixerSlot);
             }
 
             out.writeInt(data.clips.size());
@@ -207,6 +210,55 @@ public final class ProjectStorage {
                 out.writeInt(clip.startBeat);
                 out.writeInt(clip.trackIndex);
                 out.writeDouble(clip.durationBars);
+            }
+
+            List<ProjectData.MixerSlotData> mixerSlots = data.mixerSlots == null
+                    ? List.of() : data.mixerSlots;
+            out.writeInt(mixerSlots.size());
+            for (ProjectData.MixerSlotData slot : mixerSlots) {
+                if (slot == null) {
+                    slot = new ProjectData.MixerSlotData();
+                }
+                out.writeInt(slot.index);
+                out.writeUTF(limit(slot.soundName == null ? "" : slot.soundName));
+                out.writeDouble(slot.volume);
+                out.writeDouble(slot.pan);
+                out.writeBoolean(slot.solo);
+                out.writeBoolean(slot.fxEnabled);
+
+                List<ProjectData.MixerEffectData> effects = slot.effects == null
+                        ? List.of() : slot.effects;
+                int effectCount = Math.min(effects.size(), MAX_MIXER_EFFECTS);
+                out.writeInt(effectCount);
+                for (int e = 0; e < effectCount; e++) {
+                    ProjectData.MixerEffectData effect = effects.get(e);
+                    if (effect == null) {
+                        effect = new ProjectData.MixerEffectData();
+                    }
+                    out.writeUTF(limit(effect.type == null ? "" : effect.type));
+                    out.writeDouble(effect.mix);
+                    out.writeDouble(effect.roomSize);
+                    out.writeDouble(effect.damping);
+                    out.writeDouble(effect.lowGain);
+                    out.writeDouble(effect.midGain);
+                    out.writeDouble(effect.highGain);
+                    out.writeDouble(effect.delayTime);
+                    out.writeDouble(effect.feedback);
+                    out.writeDouble(effect.drive);
+                    out.writeDouble(effect.tone);
+                    out.writeDouble(effect.threshold);
+                    out.writeDouble(effect.ratio);
+                    out.writeDouble(effect.attack);
+                    out.writeDouble(effect.release);
+                    out.writeDouble(effect.pitch);
+                    out.writeDouble(effect.fine);
+                    out.writeDouble(effect.limiterGain);
+                    out.writeDouble(effect.limiterCeiling);
+                    out.writeDouble(effect.limiterRelease);
+                    out.writeDouble(effect.chorusRate);
+                    out.writeDouble(effect.chorusDepth);
+                    out.writeDouble(effect.chorusDelay);
+                }
             }
         }
 
@@ -294,6 +346,9 @@ public final class ProjectStorage {
                 if (version >= 4) {
                     row.clipColor = in.readUTF();
                 }
+                if (version >= 5) {
+                    row.mixerSlot = in.readInt();
+                }
 
                 data.rows.add(row);
             }
@@ -306,6 +361,60 @@ public final class ProjectStorage {
                 clip.trackIndex = in.readInt();
                 clip.durationBars = in.readDouble();
                 data.clips.add(clip);
+            }
+
+            if (version >= 5) {
+                int mixerCount = readCount(in, "mixer slots");
+                for (int i = 0; i < mixerCount; i++) {
+                    ProjectData.MixerSlotData slot = new ProjectData.MixerSlotData();
+                    slot.index = in.readInt();
+                    if (slot.index < 0 || slot.index >= MAX_MIXER_SLOTS) {
+                        throw new IOException("Invalid mixer slot index: " + slot.index);
+                    }
+                    slot.soundName = in.readUTF();
+                    slot.volume = in.readDouble();
+                    slot.pan = in.readDouble();
+                    slot.solo = in.readBoolean();
+                    slot.fxEnabled = in.readBoolean();
+
+                    int effectCount = readCount(in, "effects");
+                    for (int e = 0; e < effectCount; e++) {
+                        ProjectData.MixerEffectData effect = new ProjectData.MixerEffectData();
+                        effect.type = in.readUTF();
+                        effect.mix = in.readDouble();
+                        effect.roomSize = in.readDouble();
+                        effect.damping = in.readDouble();
+                        if (version >= 6) {
+                            effect.lowGain = in.readDouble();
+                            effect.midGain = in.readDouble();
+                            effect.highGain = in.readDouble();
+                            effect.delayTime = in.readDouble();
+                            effect.feedback = in.readDouble();
+                            effect.drive = in.readDouble();
+                            effect.tone = in.readDouble();
+                            effect.threshold = in.readDouble();
+                            effect.ratio = in.readDouble();
+                            effect.attack = in.readDouble();
+                            effect.release = in.readDouble();
+                        }
+                        if (version >= 7) {
+                            effect.pitch = in.readDouble();
+                            effect.fine = in.readDouble();
+                        }
+                        if (version >= 8) {
+                            effect.limiterGain = in.readDouble();
+                            effect.limiterCeiling = in.readDouble();
+                            effect.limiterRelease = in.readDouble();
+                        }
+                        if (version >= 9) {
+                            effect.chorusRate = in.readDouble();
+                            effect.chorusDepth = in.readDouble();
+                            effect.chorusDelay = in.readDouble();
+                        }
+                        slot.effects.add(effect);
+                    }
+                    data.mixerSlots.add(slot);
+                }
             }
 
             return data;
@@ -377,6 +486,8 @@ public final class ProjectStorage {
             case "rows" -> MAX_ROWS;
             case "clips" -> MAX_CLIPS;
             case "piano roll notes" -> MAX_PIANO_ROLL_NOTES;
+            case "mixer slots" -> MAX_MIXER_SLOTS;
+            case "effects" -> MAX_MIXER_EFFECTS;
             default -> MAX_STRING_LENGTH;
         };
         if (count < 0 || count > limit) {

@@ -1,5 +1,6 @@
 package org.example.tunesfx.audio;
 
+import org.example.tunesfx.mixer.MixerEffects;
 import org.example.tunesfx.synth.Sintetizador;
 import org.example.tunesfx.synth.AudioDSP;
 import org.lwjgl.openal.AL10;
@@ -40,6 +41,16 @@ public class SamplePlayer {
      * las voces de ese origen (por ejemplo, al reiniciar el bucle del Channel Rack).
      */
     public static void playStep(Sample sample, StepData stepData, double stepDurationMillis, Object owner) {
+        playStep(sample, stepData, stepDurationMillis, owner, -1);
+    }
+
+    /**
+     * Reproduce un step pasando por el mixer. {@code mixerSlot} es el índice
+     * interno del slot (1..99) o -1 si la fila no está enviada al mixer; el
+     * master (slot 0) se aplica siempre.
+     */
+    public static void playStep(Sample sample, StepData stepData, double stepDurationMillis,
+                                Object owner, int mixerSlot) {
         if (sample == null || sample.getLength() == 0) return;
         long epoch = epochOf(owner);
 
@@ -74,6 +85,10 @@ public class SamplePlayer {
             // Evita chasquidos si el sample empieza o acaba en un valor no nulo.
             AudioDSP.applyDeclickFades(audioData);
 
+            // Mixer: efectos del slot, efectos master, volumen y paneo.
+            audioData = MixerEffects.processShort(audioData, mixerSlot);
+            float pan = (float) MixerEffects.combinedPan(stepData.getPan(), mixerSlot);
+
             AL10.alBufferData(buffer, AL_FORMAT_MONO16, audioData, Sintetizador.AudioInfo.SAMPLE_RATE);
 
             int source = alGenSources();
@@ -86,7 +101,7 @@ public class SamplePlayer {
                 sourceOwners.put(source, owner);
             }
 
-            alSource3f(source, AL_POSITION, (float) stepData.getPan(), 0f, 0f);
+            alSource3f(source, AL_POSITION, pan, 0f, 0f);
             alSourcef(source, AL_PITCH, stepData.getPitchMultiplier());
             alSourcei(source, AL_BUFFER, buffer);
 

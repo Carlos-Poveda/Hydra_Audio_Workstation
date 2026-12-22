@@ -1045,3 +1045,359 @@
 .channel-rack-action-button-muted:pressed {
     -fx-background-color: #b8e6ad;
 }
+/* --- Mixer window --- */
+.mixer-root {
+    -fx-background-color: #222222;
+}
+
+.mixer-header {
+    -fx-background-color: #1E1E1E;
+    -fx-border-color: transparent transparent #4A4A4A transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 10 12 10 12;
+}
+
+.mixer-title {
+    -fx-text-fill: #FFFFFF;
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+}
+
+.mixer-hint {
+    -fx-text-fill: #A8A8A8;
+    -fx-font-size: 11px;
+}
+
+.mixer-solo-status {
+    -fx-text-fill: #FFD166;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
+.mixer-slots-scroll {
+    -fx-background: #1B1B1B;
+    -fx-background-color: #1B1B1B;
+    -fx-padding: 0;
+}
+
+.mixer-slots-scroll > .viewport {
+    -fx-background-color: #1B1B1B;
+}
+
+.mixer-slots-container {
+    -fx-background-color: #1B1B1B;
+    -fx-padding: 12;
+}
+
+.mixer-slot {
+    -fx-background-color: #333333;
+    -fx-background-radius: 2;
+    -fx-border-color: #4A4A4A;
+    -fx-border-radius: 2;
+    -fx-border-width: 1;
+    -fx-padding: 8 6 8 6;
+    -fx-cursor: hand;
+}
+
+.mixer-slot:hover {
+    -fx-background-color: #3A3A3A;
+    -fx-border-color: #6A6A6A;
+}
+
+.mixer-master-slot {
+    -fx-background-color: #2F3A2A;
+    -fx-border-color: #6FA85A;
+}
+
+.mixer-master-slot:hover {
+    -fx-background-color: #384632;
+    -fx-border-color: #8FD879;
+}
+
+.mixer-slot-selected {
+    -fx-background-color: #3D4738;
+    -fx-border-color: #7DFF6A;
+    -fx-border-width: 2;
+}
+
+.mixer-slot-index {
+    -fx-text-fill: #BDBDBD;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+}
+
+.mixer-slot-name {
+    -fx-text-fill: #FFFFFF;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+    -fx-text-alignment: center;
+}
+
+.mixer-slot-name.mixer-slot-empty {
+    -fx-text-fill: #7A7A7A;
+    -fx-font-weight: normal;
+    -fx-font-style: italic;
+}
+
+.mixer-control-label {
+    -fx-text-fill: #BDBDBD;
+    -fx-font-size: 9px;
+}
+
+.mixer-value-label {
+    -fx-text-fill: #E4E4E4;
+    -fx-font-size: 9px;
+}
+
+.mixer-slider .track {
+    -fx-background-color: #1A1A1A;
+    -fx-background-radius: 2;
+    -fx-background-insets: 0;
+}
+
+.mixer-slider .thumb {
+    -fx-background-color: #7DFF6A;
+    -fx-background-radius: 3;
+    -fx-background-insets: 0;
+}
+
+.mixer-slider:hover .thumb,
+.mixer-slider:focused .thumb {
+    -fx-background-color: #B6FFAD;
+}
+
+.mixer-slot-button {
+    -fx-background-color: #262626;
+    -fx-background-radius: 2;
+    -fx-border-color: #555555;
+    -fx-border-radius: 2;
+    -fx-border-width: 1;
+    -fx-padding: 3 8 3 8;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #DDDDDD;
+    -fx-cursor: hand;
+}
+
+.mixer-slot-button:hover {
+    -fx-background-color: #444444;
+    -fx-border-color: #8A8A8A;
+    -fx-text-fill: #FFFFFF;
+}
+
+.mixer-slot-button:disabled {
+    -fx-opacity: 0.35;
+}
+
+.mixer-slot-button.mixer-toggle-off {
+    -fx-text-fill: #8A8A8A;
+    -fx-border-color: #444444;
+}
+
+.mixer-slot-button.mixer-toggle-on {
+    -fx-background-color: #1F6B3A;
+    -fx-border-color: #7DFF6A;
+    -fx-text-fill: #FFFFFF;
+}
+
+.mixer-slot-button.mixer-toggle-on:hover {
+    -fx-background-color: #2A8A4B;
+    -fx-border-color: #B6FFAD;
+}
+
+.mixer-slot-button.mixer-solo-button.mixer-toggle-on {
+    -fx-background-color: #8A2F2F;
+    -fx-border-color: #FF8A8A;
+    -fx-text-fill: #FFFFFF;
+}
+
+.mixer-slot-button.mixer-solo-button.mixer-toggle-on:hover {
+    -fx-background-color: #A83C3C;
+    -fx-border-color: #FFB3B3;
+}
+
+.mixer-effects-section {
+    -fx-background-color: #222222;
+    -fx-border-color: #4A4A4A transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+    -fx-padding: 12;
+}
+
+.mixer-effects-header {
+    -fx-padding: 0 0 2 0;
+}
+
+.mixer-effects-title {
+    -fx-text-fill: #FFFFFF;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
+
+.mixer-button {
+    -fx-background-color: #424242;
+    -fx-background-radius: 3;
+    -fx-border-color: #555555;
+    -fx-border-radius: 3;
+    -fx-border-width: 1;
+    -fx-padding: 5 10 5 10;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+
+.mixer-button:hover {
+    -fx-background-color: #555555;
+    -fx-border-color: #8A8A8A;
+}
+
+.mixer-button:disabled {
+    -fx-opacity: 0.4;
+}
+
+.mixer-effects-scroll {
+    -fx-background: #222222;
+    -fx-background-color: #222222;
+    -fx-padding: 0;
+}
+
+.mixer-effects-scroll > .viewport {
+    -fx-background-color: #222222;
+}
+
+.mixer-effects-grid {
+    -fx-background-color: #222222;
+    -fx-padding: 0;
+}
+
+.mixer-effect-slot {
+    -fx-background-color: #2A2A2A;
+    -fx-background-radius: 2;
+    -fx-border-color: #3A3A3A;
+    -fx-border-radius: 2;
+    -fx-border-width: 1;
+    -fx-padding: 6;
+}
+
+.mixer-effect-slot.mixer-effect-card {
+    -fx-background-color: #333A31;
+    -fx-border-color: #5E7A58;
+}
+
+.mixer-effect-title {
+    -fx-text-fill: #FFFFFF;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
+.mixer-effect-empty {
+    -fx-text-fill: #6E6E6E;
+    -fx-font-size: 10px;
+    -fx-font-style: italic;
+}
+
+.mixer-effect-param-label {
+    -fx-text-fill: #D0D0D0;
+    -fx-font-size: 9px;
+}
+
+.mixer-effect-slider .track {
+    -fx-background-color: #1A1A1A;
+    -fx-background-radius: 2;
+    -fx-background-insets: 0;
+}
+
+.mixer-effect-slider .thumb {
+    -fx-background-color: #7DFF6A;
+    -fx-background-radius: 3;
+    -fx-background-insets: 0;
+}
+
+.mixer-effect-slider:hover .thumb {
+    -fx-background-color: #B6FFAD;
+}
+
+.mixer-effect-remove {
+    -fx-background-color: transparent;
+    -fx-border-color: #6A6A6A;
+    -fx-border-radius: 2;
+    -fx-background-radius: 2;
+    -fx-text-fill: #FF8A8A;
+    -fx-font-size: 9px;
+    -fx-font-weight: bold;
+    -fx-padding: 1 5 1 5;
+    -fx-cursor: hand;
+}
+
+.mixer-effect-remove:hover {
+    -fx-background-color: #6B1010;
+    -fx-border-color: #FF8A8A;
+    -fx-text-fill: #FFFFFF;
+}
+/* Compact mixer effect cards */
+.mixer-effect-slot {
+    -fx-padding: 2;
+}
+
+/* --- Mixer right-hand effects panel --- */
+.mixer-effects-section {
+    -fx-border-color: transparent transparent transparent #4A4A4A;
+    -fx-border-width: 0 0 0 1;
+    -fx-padding: 8;
+}
+.mixer-effects-header {
+    -fx-padding: 0;
+}
+.mixer-effects-list {
+    -fx-background-color: transparent;
+}
+.mixer-effect-entry {
+    -fx-background-color: #333A31;
+    -fx-background-radius: 2;
+    -fx-border-color: #5E7A58;
+    -fx-border-radius: 2;
+    -fx-border-width: 1;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+    -fx-padding: 2 8 2 8;
+    -fx-cursor: hand;
+    -fx-alignment: center-left;
+}
+.mixer-effect-entry:hover {
+    -fx-background-color: #3F4A3C;
+    -fx-border-color: #7DFF6A;
+}
+.mixer-effect-entry:pressed {
+    -fx-background-color: #2C3529;
+}
+.mixer-effect-entry-empty {
+    -fx-background-color: #2A2A2A;
+    -fx-background-radius: 2;
+    -fx-border-color: #3A3A3A;
+    -fx-border-radius: 2;
+    -fx-border-width: 1;
+    -fx-text-fill: #6E6E6E;
+    -fx-font-size: 10px;
+    -fx-font-style: italic;
+    -fx-padding: 2 8 2 8;
+}
+.mixer-effect-window {
+    -fx-background-color: #222222;
+}
+.mixer-effect-window-title {
+    -fx-text-fill: #FFFFFF;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+}
+.mixer-effect-window .mixer-effect-param-label {
+    -fx-font-size: 11px;
+}
+.mixer-effect-window-remove {
+    -fx-background-color: #6B1010;
+    -fx-border-color: #FF8A8A;
+    -fx-text-fill: #FFFFFF;
+}
+.mixer-effect-window-remove:hover {
+    -fx-background-color: #8A1A1A;
+    -fx-border-color: #FFB3B3;
+}

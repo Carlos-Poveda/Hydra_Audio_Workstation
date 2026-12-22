@@ -679,7 +679,7 @@ public class PianoRollController {
     // ---------------------------------------------------------------- preview
 
     private void previewPitch(int semitoneOffset, int lengthSteps) {
-        if (!previewEnabled || row == null) {
+        if (!previewEnabled || row == null || !row.isAudibleInChannelRack()) {
             return;
         }
         Sample sample = row.getSample();
@@ -692,7 +692,7 @@ public class PianoRollController {
         if (row.isMono()) {
             SamplePlayer.stopAll(previewVoiceOwner);
         }
-        SamplePlayer.playStep(sample, data, stepMillis, previewVoiceOwner);
+        SamplePlayer.playStep(sample, data, stepMillis, previewVoiceOwner, row.getMixerSlot());
     }
 
     private void startPreview() {
@@ -719,7 +719,7 @@ public class PianoRollController {
 
     private void triggerPreviewStep(double stepMillis) {
         movePlayhead(previewStep);
-        if (row == null || row.getSample() == null) {
+        if (row == null || row.getSample() == null || !row.isAudibleInChannelRack()) {
             return;
         }
 
@@ -740,7 +740,8 @@ public class PianoRollController {
         for (PianoRollNote note : notes) {
             if (note.getStartStep() == previewStep) {
                 StepData data = row.buildPianoRollStepData(note, stepMillis);
-                SamplePlayer.playStep(row.getSample(), data, stepMillis, previewVoiceOwner);
+                SamplePlayer.playStep(row.getSample(), data, stepMillis,
+                        previewVoiceOwner, row.getMixerSlot());
             }
         }
     }

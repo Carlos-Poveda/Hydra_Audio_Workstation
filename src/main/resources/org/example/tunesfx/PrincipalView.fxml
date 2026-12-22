@@ -83,6 +83,7 @@
                   <MenuButton text="TOOLS" styleClass="app-menu-button">
                      <items>
                         <MenuItem text="Channel Rack" onAction="#handleOpenChannelRack" styleClass="app-menu-item" />
+                        <MenuItem text="Mixer" onAction="#handleOpenMixer" styleClass="app-menu-item" />
                         <MenuItem text="Synth" onAction="#handleOpenSynth" styleClass="app-menu-item" />
                         <MenuItem text="Audio settings" onAction="#handleAudioSettings" styleClass="app-menu-item" />
                      </items>

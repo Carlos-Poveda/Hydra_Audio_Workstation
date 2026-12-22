@@ -21,6 +21,8 @@ import org.example.tunesfx.audio.PianoRollNote;
 import org.example.tunesfx.audio.Sample;
 import org.example.tunesfx.audio.SamplePlayer;
 import org.example.tunesfx.audio.StepData;
+import org.example.tunesfx.mixer.MixerManager;
+import org.example.tunesfx.mixer.MixerSlot;
 import org.example.tunesfx.ui.ClipColors;
 import org.example.tunesfx.utils.AudioFileLoader;
 import org.example.tunesfx.utils.GlobalState;
@@ -32,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 
 public class ChannelRackRowController {
@@ -80,6 +83,8 @@ public class ChannelRackRowController {
     private PianoRollController pianoRollController;
     private final List<PauseTransition> pianoRollPreviewSchedulers = new ArrayList<>();
     private int previewReferenceStep = 0;
+    /** Internal mixer slot index (1..99), or -1 when not sent to the mixer. */
+    private int mixerSlot = -1;
 
     public static final int NUM_STEPS = 64;
 
@@ -330,7 +335,7 @@ public class ChannelRackRowController {
         renameField.setOnAction(e -> {
             String newName = renameField.getText();
             if (newName != null && !newName.trim().isEmpty()) {
-                trackNameLabel.setText(newName.trim());
+                setTrackName(newName.trim());
                 menu.hide();
             }
         });
@@ -356,6 +361,16 @@ public class ChannelRackRowController {
 
         menu.getItems().add(new SeparatorMenuItem());
 
+        MenuItem duplicateItem = new MenuItem("Duplicate Sound");
+        duplicateItem.setOnAction(e -> {
+            menu.hide();
+            ChannelRackController rack = GlobalState.getChannelRackController();
+            if (rack != null) {
+                rack.duplicateRow(this);
+            }
+        });
+        menu.getItems().add(duplicateItem);
+
         StepData referenceData = (StepData) stepBtn1.getUserData();
 
         // 1. Botón Enviar a Playlist
@@ -367,7 +382,7 @@ public class ChannelRackRowController {
             if (nameToSend.isEmpty()) {
                 nameToSend = trackNameLabel.getText();
             } else {
-                trackNameLabel.setText(nameToSend);
+                setTrackName(nameToSend);
             }
 
             PrincipalController pc = GlobalState.getPrincipalController();
@@ -380,6 +395,19 @@ public class ChannelRackRowController {
         });
 
         menu.getItems().add(sendToPlaylistItem);
+
+        MenuItem sendToMixerItem = new MenuItem(mixerSlot >= 0
+                ? "Send to Mixer... (Slot " + (mixerSlot + 1) + ")"
+                : "Send to Mixer...");
+        sendToMixerItem.setOnAction(e -> {
+            String nameToSend = renameField.getText().trim();
+            if (!nameToSend.isEmpty()) {
+                setTrackName(nameToSend);
+            }
+            menu.hide();
+            showSendToMixerDialog();
+        });
+        menu.getItems().add(sendToMixerItem);
         menu.getItems().add(new SeparatorMenuItem());
 
         CheckMenuItem monoItem = new CheckMenuItem("Cut itself (mono)");
@@ -818,7 +846,7 @@ public class ChannelRackRowController {
         for (PianoRollNote note : pianoRollNotes) {
             if (note.getStartStep() == step) {
                 SamplePlayer.playStep(mySample, buildPianoRollStepData(note, stepDurationMillis),
-                        stepDurationMillis, voiceOwner);
+                        stepDurationMillis, voiceOwner, mixerSlot);
             }
         }
     }
@@ -923,7 +951,193 @@ public class ChannelRackRowController {
 
     public void setTrackName(String name) {
         if (this.trackNameLabel != null) {
+            String previous = this.trackNameLabel.getText();
             this.trackNameLabel.setText(name);
+            if (mixerSlot >= 0 && name != null && !name.isBlank() && !name.equals(previous)) {
+                MixerManager.getInstance().renameSound(mixerSlot, name);
+            }
+        }
+    }
+
+    public int getMixerSlot() {
+        return mixerSlot;
+    }
+
+    /** Restores the mixer slot assignment without touching the mixer state. */
+    public void setMixerSlot(int slotIndex) {
+        this.mixerSlot = MixerManager.getInstance().isSoundSlot(slotIndex) ? slotIndex : -1;
+    }
+
+    /** Clears this row's mixer slot when the row is deleted. */
+    public void detachFromMixer() {
+        if (mixerSlot >= 0) {
+            int slot = mixerSlot;
+            mixerSlot = -1;
+            MixerManager.getInstance().clearSlot(slot);
+        }
+    }
+
+    /** True when the Channel Rack solo state allows this row to sound. */
+    public boolean isAudibleInChannelRack() {
+        return MixerManager.getInstance().isAudibleInChannelRack(mixerSlot);
+    }
+
+    /**
+     * Sends this sound to a mixer slot (1-based UI number, 2..100). Any
+     * previous slot of this row is released and the target slot is reset
+     * before receiving the new sound.
+     */
+    public boolean assignToMixerSlot(int slotNumber) {
+        int slotIndex = slotNumber - 1;
+        MixerManager mixer = MixerManager.getInstance();
+        if (!mixer.isSoundSlot(slotIndex)) {
+            return false;
+        }
+
+        ChannelRackController rack = GlobalState.getChannelRackController();
+        if (rack != null) {
+            for (ChannelRackRowController other : rack.getRows()) {
+                if (other != this && other.getMixerSlot() == slotIndex) {
+                    other.mixerSlot = -1;
+                }
+            }
+        }
+
+        if (this.mixerSlot >= 0 && this.mixerSlot != slotIndex) {
+            mixer.clearSlot(this.mixerSlot);
+        }
+        this.mixerSlot = slotIndex;
+        mixer.assignSound(slotIndex, getTrackName());
+        markDirty();
+        return true;
+    }
+
+    private void showSendToMixerDialog() {
+        MixerManager mixer = MixerManager.getInstance();
+        int initialSlotNumber;
+        if (mixerSlot >= 0) {
+            initialSlotNumber = mixerSlot + 1;
+        } else {
+            initialSlotNumber = 2;
+            for (int i = MixerManager.FIRST_SOUND_SLOT; i < MixerManager.SLOT_COUNT; i++) {
+                if (mixer.getSlot(i).isEmpty()) {
+                    initialSlotNumber = i + 1;
+                    break;
+                }
+            }
+        }
+
+        Dialog<Integer> dialog = new Dialog<>();
+        dialog.setTitle("Send to Mixer");
+        dialog.setHeaderText("Send \"" + getTrackName() + "\" to a mixer slot");
+        if (trackNameLabel != null && trackNameLabel.getScene() != null) {
+            dialog.initOwner(trackNameLabel.getScene().getWindow());
+        }
+        ButtonType sendType = new ButtonType("Send", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(sendType, ButtonType.CANCEL);
+
+        Label hint = new Label("Slot number (2 - 100). Slot 1 is reserved for Master.");
+        hint.setWrapText(true);
+        TextField slotField = new TextField(String.valueOf(initialSlotNumber));
+        slotField.setPrefWidth(90);
+        slotField.setMaxWidth(90);
+        slotField.setTextFormatter(new TextFormatter<String>(change ->
+                change.isContentChange() && !change.getControlNewText().matches("\\d{0,3}")
+                        ? null : change));
+        Label error = new Label();
+        error.setStyle("-fx-text-fill: #FF6B6B;");
+        VBox content = new VBox(8, hint, new Label("Mixer slot:"), slotField, error);
+        content.setPadding(new Insets(12));
+        dialog.getDialogPane().setContent(content);
+        styleMixerDialog(dialog);
+
+        Button sendButton = (Button) dialog.getDialogPane().lookupButton(sendType);
+        sendButton.addEventFilter(ActionEvent.ACTION, event -> {
+            Integer number = parseMixerSlotNumber(slotField.getText());
+            if (number == null) {
+                error.setText("Enter a slot number between 2 and 100.");
+                event.consume();
+            }
+        });
+        dialog.setResultConverter(button -> {
+            if (button == sendType) {
+                return parseMixerSlotNumber(slotField.getText());
+            }
+            return null;
+        });
+
+        Optional<Integer> result = dialog.showAndWait();
+        if (result.isEmpty() || result.get() == null) {
+            return;
+        }
+        int slotNumber = result.get();
+        int slotIndex = slotNumber - 1;
+        if (slotIndex == mixerSlot) {
+            return;
+        }
+
+        MixerSlot target = mixer.getSlot(slotIndex);
+        if (target != null && !target.isEmpty()) {
+            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+            confirm.setTitle("Slot in use");
+            confirm.setHeaderText("Slot " + slotNumber + " is already in use by \""
+                    + target.getDisplayName() + "\"");
+            confirm.setContentText("Do you want to overwrite it?");
+            confirm.setGraphic(null);
+            if (trackNameLabel != null && trackNameLabel.getScene() != null) {
+                confirm.initOwner(trackNameLabel.getScene().getWindow());
+            }
+            ButtonType overwrite = new ButtonType("Overwrite", ButtonBar.ButtonData.OK_DONE);
+            ButtonType cancel = new ButtonType("Cancel", ButtonBar.ButtonData.CANCEL_CLOSE);
+            confirm.getButtonTypes().setAll(overwrite, cancel);
+            styleMixerDialog(confirm);
+            Optional<ButtonType> answer = confirm.showAndWait();
+            if (answer.isEmpty() || answer.get() != overwrite) {
+                return;
+            }
+        }
+        assignToMixerSlot(slotNumber);
+    }
+
+    private static Integer parseMixerSlotNumber(String text) {
+        if (text == null) {
+            return null;
+        }
+        String trimmed = text.trim();
+        if (!trimmed.matches("\\d{1,3}")) {
+            return null;
+        }
+        try {
+            int value = Integer.parseInt(trimmed);
+            return (value >= 2 && value <= MixerManager.SLOT_COUNT) ? value : null;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private void styleMixerDialog(Dialog<?> dialog) {
+        try {
+            DialogPane pane = dialog.getDialogPane();
+            if (!pane.getStyleClass().contains("about-dialog")) {
+                pane.getStyleClass().add("about-dialog");
+            }
+            java.net.URL css = getClass().getResource("/org/example/tunesfx/styles.css");
+            if (css != null) {
+                pane.getStylesheets().add(css.toExternalForm());
+            }
+            for (ButtonType type : pane.getButtonTypes()) {
+                if (pane.lookupButton(type) instanceof Button button) {
+                    if (type.getButtonData() == ButtonBar.ButtonData.CANCEL_CLOSE) {
+                        button.setText("Cancel");
+                    } else if (type.getButtonData() == ButtonBar.ButtonData.OK_DONE
+                            && !"Send".equals(button.getText())
+                            && !"Overwrite".equals(button.getText())) {
+                        button.setText("Accept");
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // The dialog still works without custom styling.
         }
     }
 
@@ -979,6 +1193,9 @@ public class ChannelRackRowController {
             System.out.println("No hay sample cargado en esta fila.");
             return;
         }
+        if (!isAudibleInChannelRack()) {
+            return;
+        }
         if (pianoRollEnabled) {
             previewPianoRollPattern();
             return;
@@ -991,7 +1208,7 @@ public class ChannelRackRowController {
                     org.example.tunesfx.audio.SamplePlayer.stopAll(voiceOwner);
                 }
                 org.example.tunesfx.audio.SamplePlayer.playStep(
-                        mySample, previewData, mySample.getData().length, voiceOwner);
+                        mySample, previewData, mySample.getData().length, voiceOwner, mixerSlot);
 
             } catch (Exception e) {
                 e.printStackTrace();
@@ -1023,6 +1240,9 @@ public class ChannelRackRowController {
 
     private void previewPianoRollPattern() {
         cancelPianoRollPreview();
+        if (!isAudibleInChannelRack()) {
+            return;
+        }
 
         double stepMillis = (60000.0 / Math.max(1.0, GlobalState.getBpm())) / 4.0;
         Map<Integer, List<PianoRollNote>> notesByStep = new TreeMap<>();
@@ -1042,7 +1262,7 @@ public class ChannelRackRowController {
                 for (PianoRollNote note : notesAtStep) {
                     SamplePlayer.playStep(mySample,
                             buildPianoRollStepData(note, stepMillis),
-                            stepMillis, previewVoiceOwner);
+                            stepMillis, previewVoiceOwner, mixerSlot);
                 }
                 pianoRollPreviewSchedulers.remove(scheduler);
             });

@@ -6,6 +6,9 @@ import org.example.tunesfx.audio.PianoRollNote;
 import org.example.tunesfx.audio.PlaylistItem;
 import org.example.tunesfx.audio.Sample;
 import org.example.tunesfx.audio.StepData;
+import org.example.tunesfx.mixer.MixerEffects;
+import org.example.tunesfx.mixer.MixerManager;
+import org.example.tunesfx.mixer.MixerSlot;
 
 import javax.sound.sampled.*;
 import java.io.ByteArrayInputStream;
@@ -31,14 +34,17 @@ public class AudioExporter {
         final StepData stepData;
         final int startFrame;
         final int nominalFrame;
+        final int mixerSlot;
         int endFrame;
 
-        Voice(float[] source, StepData stepData, int startFrame, int nominalFrame, int endFrame) {
+        Voice(float[] source, StepData stepData, int startFrame, int nominalFrame,
+              int endFrame, int mixerSlot) {
             this.source = source;
             this.stepData = stepData;
             this.startFrame = startFrame;
             this.nominalFrame = nominalFrame;
             this.endFrame = endFrame;
+            this.mixerSlot = mixerSlot;
         }
     }
 
@@ -75,6 +81,7 @@ public class AudioExporter {
             ChannelRackRowController row = rackController.findRowController(item.getPatternName());
             if (row == null || row.getSample() == null) continue;
 
+            int mixerSlot = row.getMixerSlot();
             float[] sourceAudio = convertSampleToFloat(row.getSample());
             if (sourceAudio == null) continue;
 
@@ -101,7 +108,7 @@ public class AudioExporter {
                     StepData noteData = row.buildPianoRollStepData(
                             note, secondsPerStep * 1000.0);
                     rowVoices.add(new Voice(sourceAudio, noteData, nominalFrame,
-                            nominalFrame, blockEndFrame));
+                            nominalFrame, blockEndFrame, mixerSlot));
                 }
             } else {
                 for (int i = 0; i < stepsInRow; i++) {
@@ -118,7 +125,7 @@ public class AudioExporter {
                     if (startFrame >= totalFrames) continue;
 
                     rowVoices.add(new Voice(sourceAudio, stepData, startFrame,
-                            nominalFrame, blockEndFrame));
+                            nominalFrame, blockEndFrame, mixerSlot));
                 }
             }
         }
@@ -157,6 +164,10 @@ public class AudioExporter {
             }
         }
 
+        // Master channel: effects, volume and pan for the whole project.
+        MixerEffects.applyMasterToStereo(mixBuffer, totalFrames,
+                MixerManager.getInstance().getMasterSlot());
+
         saveToFile(outputFile, mixBuffer, totalFrames);
     }
 
@@ -170,15 +181,12 @@ public class AudioExporter {
 
         // 1. Parámetros del step
         float speed = (float) Math.pow(2, stepData.getSemitoneOffset() / 12.0);
-        float volume = (float) stepData.getVolume();
-        float pan = (float) stepData.getPan();
+        MixerSlot mixerChannel = voice.mixerSlot >= 0
+                ? MixerManager.getInstance().getSlot(voice.mixerSlot) : null;
+        float stepVolume = (float) stepData.getVolume();
         double attack = stepData.getAttack();
         double release = stepData.getRelease();
         double durationFactor = stepData.getDurationFactor();
-
-        // 2. Lógica de Panning (Estéreo)
-        float leftPanGain = pan <= 0 ? 1.0f : 1.0f - pan;
-        float rightPanGain = pan >= 0 ? 1.0f : 1.0f + pan;
 
         // 3. Duración y envolvente
         int totalSourceSamples = source.length;
@@ -193,6 +201,9 @@ public class AudioExporter {
         // Fade-in mínimo en el arranque (como SamplePlayer.applyDeclickFades)
         int fadeInFrames = Math.min((int) (0.001 * SAMPLE_RATE), endFrame - startFrame);
 
+        // La voz se renderiza primero en mono; después se aplican los efectos
+        // del slot y se coloca en el estéreo con su volumen y paneo.
+        float[] voiceBuffer = new float[endFrame - startFrame];
         double readIndex = 0;
 
         for (int frame = startFrame; frame < endFrame; frame++) {
@@ -230,13 +241,31 @@ public class AudioExporter {
                 fadeGain = (float) framesRemaining / fadeFrames;
             }
 
-            float processedSample = rawSample * volume * envelope * fadeInGain * fadeGain;
-
-            int mixIndex = frame * CHANNELS;
-            mixBuffer[mixIndex] += processedSample * leftPanGain;
-            mixBuffer[mixIndex + 1] += processedSample * rightPanGain;
+            voiceBuffer[frame - startFrame] = rawSample * stepVolume * envelope
+                    * fadeInGain * fadeGain;
 
             readIndex += speed;
+        }
+
+        if (mixerChannel != null && mixerChannel.isFxEnabled()
+                && !mixerChannel.getEffects().isEmpty()) {
+            int maxLength = Math.max(1, totalFrames - startFrame);
+            voiceBuffer = MixerEffects.applyMono(voiceBuffer,
+                    mixerChannel.getEffects(), maxLength);
+        }
+
+        float mixerVolume = mixerChannel != null ? (float) mixerChannel.getVolume() : 1.0f;
+        float mixerPan = mixerChannel != null ? (float) mixerChannel.getPan() : 0.0f;
+        float pan = (float) Math.max(-1.0, Math.min(1.0, stepData.getPan() + mixerPan));
+        float leftPanGain = pan <= 0 ? 1.0f : 1.0f - pan;
+        float rightPanGain = pan >= 0 ? 1.0f : 1.0f + pan;
+
+        int framesToMix = Math.min(voiceBuffer.length, totalFrames - startFrame);
+        for (int i = 0; i < framesToMix; i++) {
+            float processedSample = voiceBuffer[i] * mixerVolume;
+            int mixIndex = (startFrame + i) * CHANNELS;
+            mixBuffer[mixIndex] += processedSample * leftPanGain;
+            mixBuffer[mixIndex + 1] += processedSample * rightPanGain;
         }
     }
 

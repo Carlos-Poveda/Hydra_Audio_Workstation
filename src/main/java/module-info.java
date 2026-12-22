@@ -13,6 +13,8 @@ module org.example.tunesfx {
     opens org.example.tunesfx.utils to javafx.fxml, javafx.graphics;
     exports org.example.tunesfx.audio;
     opens org.example.tunesfx.audio to javafx.fxml, javafx.graphics;
+    exports org.example.tunesfx.mixer;
+    opens org.example.tunesfx.mixer to javafx.fxml, javafx.graphics;
     opens fonts to javafx.graphics;
     exports org.example.tunesfx.controller;
     opens org.example.tunesfx.controller to javafx.fxml, javafx.graphics;

@@ -38,6 +38,7 @@ import org.example.tunesfx.audio.PianoRollNote;
 import org.example.tunesfx.audio.PlaylistItem;
 import org.example.tunesfx.audio.Sample;
 import org.example.tunesfx.audio.StepData;
+import org.example.tunesfx.mixer.MixerManager;
 import org.example.tunesfx.project.ProjectData;
 import org.example.tunesfx.project.ProjectStorage;
 import org.example.tunesfx.ui.PlaylistClipEvent;
@@ -75,6 +76,8 @@ public class PrincipalController {
 
     private Stage rackStage;
     private ChannelRackController rackController;
+    private Stage mixerStage;
+    private MixerController mixerController;
     private static final File SAMPLES_DIRECTORY = defaultSamplesDirectory();
     private static final Preferences LIBRARY_PREFERENCES =
             Preferences.userNodeForPackage(PrincipalController.class);
@@ -262,6 +265,50 @@ public class PrincipalController {
         }
     }
 
+    @FXML
+    public void handleOpenMixer(ActionEvent actionEvent) {
+        ensureMixerLoaded();
+        if (mixerStage != null) {
+            mixerStage.show();
+            mixerStage.toFront();
+            mixerStage.requestFocus();
+        }
+    }
+
+    /** Loads the mixer window once and keeps it alive while hidden. */
+    private void ensureMixerLoaded() {
+        if (mixerStage != null) {
+            return;
+        }
+        try {
+            FXMLLoader loader = new FXMLLoader(
+                    getClass().getResource("/org/example/tunesfx/MixerView.fxml"));
+            Pane mixerRoot = loader.load();
+            mixerController = loader.getController();
+
+            mixerStage = new Stage();
+            setWindowIcon(mixerStage);
+            Scene mixerScene = new Scene(mixerRoot, 1282, 346);
+            String css = getClass().getResource("/org/example/tunesfx/styles.css").toExternalForm();
+            mixerScene.getStylesheets().add(css);
+
+            mixerStage.setTitle("Mixer");
+            mixerStage.setScene(mixerScene);
+            mixerStage.setResizable(false);
+            mixerStage.centerOnScreen();
+
+            mixerStage.setOnCloseRequest(e -> {
+                e.consume();
+                mixerStage.hide();
+            });
+        } catch (IOException e) {
+            e.printStackTrace();
+        } catch (NullPointerException e) {
+            System.err.println("Could not load the mixer window resources.");
+            e.printStackTrace();
+        }
+    }
+
     /**
      * Carga el Channel Rack una sola vez y lo mantiene vivo (oculto si hace
      * falta). Así sus filas no se pierden al cerrar la ventana y el proyecto
@@ -355,7 +402,7 @@ public class PrincipalController {
         alert.setTitle("About Hydra");
         alert.setHeaderText("HYDRA");
         alert.setContentText("Step sequencer and synthesizer.\n\n"
-                + "Use Tools to open the Channel Rack or the Synth, and File to switch projects, save, or export your song.");
+                + "Use Tools to open the Channel Rack, Mixer or Synth, and File to switch projects, save, or export your song.");
 
         DialogPane dialogPane = alert.getDialogPane();
         dialogPane.getStyleClass().add("about-dialog");
@@ -1697,6 +1744,7 @@ public class PrincipalController {
         if (rack != null) {
             data.rows = rack.captureRows();
         }
+        data.mixerSlots = MixerManager.getInstance().captureSlots();
         return data;
     }
 
@@ -1722,8 +1770,9 @@ public class PrincipalController {
             songData.clear();
             clearClipNodes();
 
-            // Restaura primero las filas del rack para que los bloques de la
-            // Playlist puedan dibujar la forma de onda de su sample.
+            // Restaura primero el mixer y las filas del rack para que los
+            // bloques de la Playlist puedan dibujar la forma de onda.
+            MixerManager.getInstance().restoreSlots(data.mixerSlots);
             ensureRackLoaded();
             ChannelRackController rack = GlobalState.getChannelRackController();
             if (rack != null) {

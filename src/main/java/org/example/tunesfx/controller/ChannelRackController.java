@@ -20,6 +20,7 @@ import org.example.tunesfx.audio.Sample;
 import org.example.tunesfx.audio.SampleBank;
 import org.example.tunesfx.audio.SamplePlayer;
 import org.example.tunesfx.audio.StepData;
+import org.example.tunesfx.mixer.MixerManager;
 import org.example.tunesfx.project.ProjectData;
 import org.example.tunesfx.utils.AudioFileLoader;
 import org.example.tunesfx.utils.GlobalState;
@@ -114,6 +115,10 @@ public class ChannelRackController {
     }
 
     private ChannelRackRowController createRow(Sample sample) {
+        return createRow(sample, -1);
+    }
+
+    private ChannelRackRowController createRow(Sample sample, int insertIndex) {
         if (sample == null) return null;
         try {
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/example/tunesfx/ChannelRackRow.fxml"));
@@ -122,6 +127,7 @@ public class ChannelRackController {
             rowController.setSample(sample);
             rowController.setOnDelete(() -> {
                 rowController.closePianoRoll();
+                rowController.detachFromMixer();
                 SamplePlayer.stopAll(rowController.getSequencerVoiceOwner());
                 SamplePlayer.stopAll(rowController.getPatternVoiceOwner());
                 SamplePlayer.stopAll(rowController.getPreviewVoiceOwner());
@@ -129,13 +135,90 @@ public class ChannelRackController {
                 rackContainer.getChildren().remove(newRowNode);
                 markDirty();
             });
-            allRows.add(rowController);
-            rackContainer.getChildren().add(newRowNode);
+            int targetIndex = (insertIndex >= 0 && insertIndex <= allRows.size())
+                    ? insertIndex : allRows.size();
+            allRows.add(targetIndex, rowController);
+            rackContainer.getChildren().add(targetIndex, newRowNode);
             return rowController;
         } catch (IOException e) {
             e.printStackTrace();
             return null;
         }
+    }
+
+    /**
+     * Duplicates a row with its sample, steps, envelope settings, piano roll
+     * and colour, inserting the copy right after the original. The copy is
+     * named "<name>_copy" (or "<name>_copy2", "<name>_copy3"... if taken) and
+     * starts without a mixer slot.
+     */
+    public ChannelRackRowController duplicateRow(ChannelRackRowController source) {
+        if (source == null) {
+            return null;
+        }
+        Sample sourceSample = source.getSample();
+        if (sourceSample == null || sourceSample.getData() == null) {
+            return null;
+        }
+        int sourceIndex = allRows.indexOf(source);
+        int insertIndex = sourceIndex >= 0 ? sourceIndex + 1 : -1;
+        ChannelRackRowController copy = createRow(
+                new Sample(sourceSample.getData().clone()), insertIndex);
+        if (copy == null) {
+            return null;
+        }
+        copy.setTrackName(nextCopyName(source.getTrackName()));
+        copy.setMono(source.isMono());
+        copy.setMuted(source.isMuted());
+        copy.restoreClipColor(source.getClipColor());
+        int stepCount = Math.min(source.getStepCount(), NUM_STEPS);
+        for (int i = 0; i < stepCount; i++) {
+            StepData stepSource = source.getStepData(i);
+            StepData stepCopy = copy.getStepData(i);
+            if (stepSource == null || stepCopy == null) {
+                continue;
+            }
+            stepCopy.setActive(stepSource.isActive());
+            stepCopy.setSemitoneOffset(stepSource.getSemitoneOffset());
+            stepCopy.setAttack(stepSource.getAttack());
+            stepCopy.setRelease(stepSource.getRelease());
+            stepCopy.setVolume(stepSource.getVolume());
+            stepCopy.setDurationFactor(stepSource.getDurationFactor());
+            stepCopy.setDelay(stepSource.getDelay());
+            stepCopy.setPan(stepSource.getPan());
+        }
+        copy.restorePianoRoll(source.getPianoRollNotes(), source.hasPianoRoll());
+        copy.refreshStepVisuals();
+        markDirty();
+        return copy;
+    }
+
+    private String nextCopyName(String originalName) {
+        String base = originalName == null ? "" : originalName.trim();
+        if (base.isEmpty()) {
+            base = "Sample";
+        }
+        String root = base.replaceFirst("(?i)_copy\\d*$", "");
+        if (root.isEmpty()) {
+            root = base;
+        }
+        String candidate = root + "_copy";
+        int suffix = 2;
+        while (rowNameExists(candidate)) {
+            candidate = root + "_copy" + suffix;
+            suffix++;
+        }
+        return candidate;
+    }
+
+    private boolean rowNameExists(String name) {
+        for (ChannelRackRowController row : allRows) {
+            String existing = row.getTrackName();
+            if (existing != null && existing.equalsIgnoreCase(name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void markDirty() {
@@ -186,6 +269,7 @@ public class ChannelRackController {
 
             data.pianoRollEnabled = row.hasPianoRoll();
             data.pianoRollNotes = row.getPianoRollNotes();
+            data.mixerSlot = row.getMixerSlot();
             result.add(data);
         }
         return result;
@@ -241,6 +325,11 @@ public class ChannelRackController {
                 }
             }
             row.restorePianoRoll(data.pianoRollNotes, data.pianoRollEnabled);
+            row.setMixerSlot(data.mixerSlot);
+            if (row.getMixerSlot() >= 0
+                    && MixerManager.getInstance().getSlot(row.getMixerSlot()).isEmpty()) {
+                MixerManager.getInstance().assignSound(row.getMixerSlot(), row.getTrackName());
+            }
             row.refreshStepVisuals();
         }
     }
@@ -279,6 +368,10 @@ public class ChannelRackController {
 
             row.setPlayhead(currentStep);
 
+            if (!row.isAudibleInChannelRack()) {
+                continue;
+            }
+
             if (row.hasPianoRoll()) {
                 row.playPianoRollNotesAt(currentStep, stepDuration,
                         row.getSequencerVoiceOwner());
@@ -293,7 +386,8 @@ public class ChannelRackController {
                     if (row.isMono()) {
                         SamplePlayer.stopAll(voiceOwner);
                     }
-                    SamplePlayer.playStep(sampleToPlay, stepData, stepDuration, voiceOwner);
+                    SamplePlayer.playStep(sampleToPlay, stepData, stepDuration,
+                            voiceOwner, row.getMixerSlot());
                 }
             }
         }
@@ -405,7 +499,7 @@ public class ChannelRackController {
                     for (PianoRollNote note : notesAtStep) {
                         SamplePlayer.playStep(sample,
                                 row.buildPianoRollStepData(note, stepDurationMillis),
-                                stepDurationMillis, voiceOwner);
+                                stepDurationMillis, voiceOwner, row.getMixerSlot());
                     }
                     rowTransitions.remove(scheduler);
                 });
@@ -432,7 +526,8 @@ public class ChannelRackController {
                     if (row.isMono()) {
                         SamplePlayer.stopAll(voiceOwner);
                     }
-                    SamplePlayer.playStep(sample, finalStepData, stepDurationMillis, voiceOwner);
+                    SamplePlayer.playStep(sample, finalStepData, stepDurationMillis,
+                            voiceOwner, row.getMixerSlot());
                     rowTransitions.remove(scheduler); // Limpieza al terminar
                 });
                 scheduler.play();
