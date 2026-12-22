@@ -62,7 +62,9 @@ public class Sintetizador {
     private Runnable updateCallback;
     // Envolvente de Filtro
     private ADSR filterAdsr = new ADSR();
-    private volatile double filterEnvelopeAmount = 0.0; // En Hz (Ej: de -10000 a +10000)
+    // Profundidad de la envolvente en octavas: cutoff = base * 2^(env * amount).
+    // Así el barrido es proporcional y audible en cualquier cutoff base.
+    private volatile double filterEnvelopeAmount = 0.0;
 
     public ADSR getFilterAdsr() { return filterAdsr; }
     public void setFilterEnvelopeAmount(double amount) { this.filterEnvelopeAmount = amount; }
@@ -215,8 +217,8 @@ public class Sintetizador {
             if (lfoActive && lfo.getTarget() == LFO.Target.FILTER_CUTOFF) {
                 lfoOctaves = lfoModValue * LFO_CUTOFF_OCTAVES;
             }
-            double finalCutoff = (baseFilterCutoff + (filterEnv * filterEnvelopeAmount))
-                    * Math.pow(2.0, lfoOctaves);
+            double envOctaves = filterEnv * filterEnvelopeAmount;
+            double finalCutoff = baseFilterCutoff * Math.pow(2.0, envOctaves + lfoOctaves);
             finalCutoff = Math.max(20.0, Math.min(20000.0, finalCutoff));
             smoothedCutoff += (finalCutoff - smoothedCutoff) * PARAM_SMOOTHING;
             filtro.setFrecuenciaCorte(smoothedCutoff);
@@ -298,6 +300,12 @@ public class Sintetizador {
 
     public short[] generateSample(int numSamples) {
         for (Oscilator osc : oscillators) osc.resetPhase();
+        // Arrancar filtro y suavizados desde los valores base para que el
+        // sample no dependa de la nota que se estaba tocando antes.
+        smoothedCutoff = Math.max(20.0, Math.min(20000.0, baseFilterCutoff));
+        smoothedResonance = Math.max(0.1, Math.min(1.0, baseFilterResonance));
+        filtro.setFrecuenciaCorte(smoothedCutoff);
+        filtro.setResonancia(smoothedResonance);
         filtro.reset();
         lfo.reset();
         subOscillator.reset();

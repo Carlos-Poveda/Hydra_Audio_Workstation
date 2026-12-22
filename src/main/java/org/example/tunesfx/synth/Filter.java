@@ -74,6 +74,10 @@ public class Filter {
             resetPendiente = false;
             ic1eq = 0;
             ic2eq = 0;
+            // Arrancar desde el cutoff/Q objetivo evita que un render nuevo
+            // herede el suavizado del cutoff modulado de la nota anterior.
+            actualCutoff = objetivoCutoff;
+            actualQ = objetivoQ;
         }
         if (tipo == Tipo.OFF) {
             return entrada;

@@ -45,6 +45,7 @@ import org.example.tunesfx.ui.PlaylistClipEvent;
 import org.example.tunesfx.ui.PlaylistClipView;
 import org.example.tunesfx.utils.AudioExporter;
 import org.example.tunesfx.utils.GlobalState;
+import org.example.tunesfx.utils.Styles;
 
 import java.io.File;
 import java.io.IOException;
@@ -222,17 +223,16 @@ public class PrincipalController {
     @FXML
     private void handleOpenSynth(ActionEvent event) {
         try {
-            FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/example/tunesfx/SintetizadorView.fxml"));
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/example/tunesfx/fxml/SintetizadorView.fxml"));
             Pane synthRoot = loader.load();
             SintetizadorController synthController = loader.getController();
 
-            // Aplicar los estilos minimalistas solo a los sliders y ComboBoxes
-            // del sintetizador, sin cambiar la fuente del resto de la ventana.
-            String synthCss = getClass().getResource("/org/example/tunesfx/styles.css").toExternalForm();
-            synthRoot.lookupAll(".slider").forEach(node -> ((Parent) node).getStylesheets().add(synthCss));
-            synthRoot.lookupAll(".combo-box").forEach(node -> ((Parent) node).getStylesheets().add(synthCss));
-            synthRoot.lookupAll(".spinner").forEach(node -> ((Parent) node).getStylesheets().add(synthCss));
-            synthRoot.lookupAll(".button").forEach(node -> ((Parent) node).getStylesheets().add(synthCss));
+            // Apply the synth minimal styles only to its sliders and combo boxes,
+            // without changing the font of the rest of the synth window.
+            synthRoot.lookupAll(".slider").forEach(node -> Styles.apply((Parent) node));
+            synthRoot.lookupAll(".combo-box").forEach(node -> Styles.apply((Parent) node));
+            synthRoot.lookupAll(".spinner").forEach(node -> Styles.apply((Parent) node));
+            synthRoot.lookupAll(".button").forEach(node -> Styles.apply((Parent) node));
 
             Stage synthStage = new Stage();
             setWindowIcon(synthStage);
@@ -282,15 +282,14 @@ public class PrincipalController {
         }
         try {
             FXMLLoader loader = new FXMLLoader(
-                    getClass().getResource("/org/example/tunesfx/MixerView.fxml"));
+                    getClass().getResource("/org/example/tunesfx/fxml/MixerView.fxml"));
             Pane mixerRoot = loader.load();
             mixerController = loader.getController();
 
             mixerStage = new Stage();
             setWindowIcon(mixerStage);
             Scene mixerScene = new Scene(mixerRoot, 1282, 346);
-            String css = getClass().getResource("/org/example/tunesfx/styles.css").toExternalForm();
-            mixerScene.getStylesheets().add(css);
+            Styles.apply(mixerScene);
 
             mixerStage.setTitle("Mixer");
             mixerStage.setScene(mixerScene);
@@ -319,7 +318,7 @@ public class PrincipalController {
             return;
         }
         try {
-            FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/example/tunesfx/ChannelRackView.fxml"));
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/example/tunesfx/fxml/ChannelRackView.fxml"));
             Pane rackRoot = loader.load();
             rackController = loader.getController();
 
@@ -327,8 +326,7 @@ public class PrincipalController {
             setWindowIcon(rackStage);
             Scene rackScene = new Scene(rackRoot);
 
-            String css = this.getClass().getResource("/org/example/tunesfx/styles.css").toExternalForm();
-            rackScene.getStylesheets().add(css);
+            Styles.apply(rackScene);
 
             rackStage.setTitle("Channel Rack");
             rackStage.setScene(rackScene);
@@ -406,10 +404,7 @@ public class PrincipalController {
 
         DialogPane dialogPane = alert.getDialogPane();
         dialogPane.getStyleClass().add("about-dialog");
-        java.net.URL css = getClass().getResource("/org/example/tunesfx/styles.css");
-        if (css != null) {
-            dialogPane.getStylesheets().add(css.toExternalForm());
-        }
+        Styles.apply(dialogPane);
         dialogPane.setGraphic(null);
         applyEnglishDialogButtons(dialogPane);
 
@@ -636,8 +631,7 @@ public class PrincipalController {
                 dialog.setGraphic(null);
                 try {
                     DialogPane dialogPane = dialog.getDialogPane();
-                    String css = this.getClass().getResource("styles.css").toExternalForm();
-                    dialogPane.getStylesheets().add(css);
+                    Styles.apply(dialogPane);
                     dialogPane.getStyleClass().add("my-dialog");
                     applyEnglishDialogButtons(dialogPane);
                 } catch (Exception ex) {
@@ -1847,10 +1841,7 @@ public class PrincipalController {
             if (!pane.getStyleClass().contains("about-dialog")) {
                 pane.getStyleClass().add("about-dialog");
             }
-            java.net.URL css = getClass().getResource("/org/example/tunesfx/styles.css");
-            if (css != null) {
-                pane.getStylesheets().add(css.toExternalForm());
-            }
+            Styles.apply(pane);
             applyEnglishDialogButtons(pane);
         } catch (RuntimeException ignored) {
             // El diálogo funciona igual sin estilos.

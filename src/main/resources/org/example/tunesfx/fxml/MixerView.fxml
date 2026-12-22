@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane fx:id="mixerRoot" styleClass="mixer-root" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1" fx:controller="org.example.tunesfx.controller.MixerController">
+   <top>
+      <HBox alignment="CENTER_LEFT" spacing="12.0" styleClass="mixer-header">
+         <children>
+            <Label styleClass="mixer-title" text="MIXER" />
+            <Label fx:id="mixerHintLabel" styleClass="mixer-hint" text="Click a slot to select it. Add up to 10 effects per slot." />
+            <Region HBox.hgrow="ALWAYS" />
+            <Label fx:id="soloStatusLabel" styleClass="mixer-solo-status" />
+         </children>
+      </HBox>
+   </top>
+   <center>
+      <HBox spacing="0.0">
+         <children>
+            <ScrollPane fx:id="slotsScroll" fitToHeight="true" hbarPolicy="AS_NEEDED" styleClass="mixer-slots-scroll" vbarPolicy="NEVER" HBox.hgrow="ALWAYS">
+               <content>
+                  <HBox fx:id="slotsContainer" spacing="6.0" styleClass="mixer-slots-container" />
+               </content>
+            </ScrollPane>
+            <VBox fx:id="effectsSection" spacing="4.0" styleClass="mixer-effects-section" minWidth="220.0" prefWidth="220.0" maxWidth="220.0">
+               <children>
+                  <HBox alignment="CENTER_LEFT" spacing="6.0" styleClass="mixer-effects-header">
+                     <children>
+                        <Label styleClass="mixer-effects-title" text="EFFECTS" />
+                        <Region HBox.hgrow="ALWAYS" />
+                        <Label fx:id="effectsCountLabel" styleClass="mixer-hint" text="0 / 10 effects" />
+                     </children>
+                  </HBox>
+                  <HBox alignment="CENTER_LEFT" spacing="6.0">
+                     <children>
+                        <Label fx:id="effectsTitleLabel" styleClass="mixer-hint" text="Slot 1: Master" />
+                        <Region HBox.hgrow="ALWAYS" />
+                        <Button fx:id="addEffectButton" mnemonicParsing="false" onAction="#handleAddEffect" styleClass="mixer-button" text="+ Add Effect" />
+                     </children>
+                  </HBox>
+                  <VBox fx:id="effectsList" spacing="2.0" styleClass="mixer-effects-list" VBox.vgrow="ALWAYS" />
+               </children>
+            </VBox>
+         </children>
+      </HBox>
+   </center>
+</BorderPane>

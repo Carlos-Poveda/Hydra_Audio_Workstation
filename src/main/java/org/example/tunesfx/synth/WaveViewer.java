@@ -21,7 +21,7 @@ public class WaveViewer extends StackPane {
 
     public WaveViewer() {
         // Cargar el FXML
-        FXMLLoader fxmlLoader = new FXMLLoader(getClass().getResource("/org/example/tunesfx/waveViewer.fxml"));
+        FXMLLoader fxmlLoader = new FXMLLoader(getClass().getResource("/org/example/tunesfx/fxml/waveViewer.fxml"));
         fxmlLoader.setRoot(this);
         fxmlLoader.setController(this);
 

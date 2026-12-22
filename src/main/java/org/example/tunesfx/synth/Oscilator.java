@@ -9,6 +9,7 @@ import javafx.scene.control.Slider;
 import javafx.scene.layout.HBox;
 import javafx.scene.Cursor;
 import javafx.scene.control.CheckBox;
+import org.example.tunesfx.utils.Styles;
 
 import java.io.IOException;
 import java.util.Arrays;
@@ -61,7 +62,7 @@ public class Oscilator extends HBox {
     private boolean muted = false;
 
     public Oscilator() {
-        FXMLLoader fxmlLoader = new FXMLLoader(getClass().getResource("/org/example/tunesfx/Oscilador.fxml"));
+        FXMLLoader fxmlLoader = new FXMLLoader(getClass().getResource("/org/example/tunesfx/fxml/Oscilador.fxml"));
         fxmlLoader.setRoot(this);
         fxmlLoader.setController(this);
         try { fxmlLoader.load(); } catch (IOException exception) { throw new RuntimeException(exception); }
@@ -113,9 +114,7 @@ public class Oscilator extends HBox {
         if (muteCheckBox != null) {
             // Cargar los estilos solo en este control para no cambiar el resto
             // de la ventana del sintetizador.
-            muteCheckBox.getStylesheets().add(
-                    getClass().getResource("/org/example/tunesfx/styles.css").toExternalForm()
-            );
+            Styles.apply(muteCheckBox);
             muteCheckBox.selectedProperty().addListener((obs, oldVal, newVal) -> {
                 setMuted(newVal);
                 updateVolumeLabel();

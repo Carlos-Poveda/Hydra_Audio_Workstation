@@ -1,0 +1,241 @@
+/* Main window: transport, top menus, About dialog, project selector and playlist scrollbars. */
+
+/* Esquina inferior derecha de la Playlist (cruce de las scrollbars) */
+.playlist-scroll > .corner {
+    -fx-background-color: #202020;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+}
+
+/* Fondo de las scrollbars de la Playlist: mismo tono que la esquina para que la
+   unión inferior derecha se vea como una sola banda continua. */
+.playlist-scroll .scroll-bar:vertical,
+.playlist-scroll .scroll-bar:horizontal {
+    -fx-background-color: #202020;
+}
+
+/* --- Botones de transporte (play/stop) de la ventana principal y del Channel Rack --- */
+.transport-button {
+    -fx-background-color: #424242;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 1;
+    -fx-padding: 5;
+    -fx-cursor: hand;
+}
+
+.transport-button:hover {
+    -fx-background-color: #333333;
+}
+
+.transport-button:pressed {
+    -fx-background-color: #2A2A2A;
+}
+
+/* Estado activo: el play se ilumina mientras la reproducción está en marcha. */
+.transport-button.transport-active {
+    -fx-background-color: #5E5E5E;
+    -fx-border-color: #03AB10;
+}
+
+.transport-button.transport-active:hover {
+    -fx-background-color: #4A4A4A;
+}
+
+.transport-button.transport-active:pressed {
+    -fx-background-color: #3A3A3A;
+}
+
+/* --- Menús de la barra superior (TOOLS / FILE / HELP) --- */
+.app-menu-button {
+    -fx-background-color: #424242;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 1;
+    -fx-padding: 3 8 3 8;
+    -fx-min-width: 52px;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 11px;
+    -fx-font-weight: normal;
+    -fx-cursor: hand;
+}
+
+.app-menu-button:hover {
+    -fx-background-color: #333333;
+}
+
+.app-menu-button:pressed,
+.app-menu-button:showing {
+    -fx-background-color: #2A2A2A;
+}
+
+.app-menu-button > .label {
+    -fx-text-fill: #FFFFFF;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 11px;
+}
+
+.app-menu-button > .arrow-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+    -fx-min-width: 0;
+    -fx-pref-width: 0;
+    -fx-max-width: 0;
+}
+
+.app-menu-button > .arrow-button > .arrow {
+    -fx-background-color: transparent;
+    -fx-shape: null;
+    -fx-padding: 0;
+    -fx-min-width: 0;
+    -fx-pref-width: 0;
+    -fx-max-width: 0;
+}
+
+/* Opciones desplegables de los menús superiores */
+.context-menu .app-menu-item {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-padding: 6 14 6 14;
+}
+
+.context-menu .app-menu-item > .label {
+    -fx-text-fill: #FFFFFF;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 11px;
+}
+
+.context-menu .app-menu-item:hover,
+.context-menu .app-menu-item:focused {
+    -fx-background-color: #454545;
+}
+
+/* --- Diálogo About acorde con la ventana principal --- */
+.about-dialog {
+    -fx-background-color: #3D3D3D;
+    -fx-border-color: #4A4A4A;
+    -fx-border-width: 1;
+}
+
+.about-dialog > .header-panel {
+    -fx-background-color: #262626;
+    -fx-padding: 12 16 12 16;
+}
+
+.about-dialog > .header-panel > .label {
+    -fx-text-fill: #FFFFFF;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+}
+
+.about-dialog > .content.label {
+    -fx-text-fill: #E4E4E4;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 11px;
+    -fx-padding: 16 16 8 16;
+}
+
+.about-dialog > .button-bar > .container {
+    -fx-background-color: #3D3D3D;
+    -fx-padding: 10 16 14 16;
+}
+
+.about-dialog .button {
+    -fx-background-color: #424242;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 11px;
+    -fx-padding: 4 14 4 14;
+    -fx-cursor: hand;
+}
+
+.about-dialog .button:hover {
+    -fx-background-color: #333333;
+}
+
+.about-dialog .button:pressed {
+    -fx-background-color: #2A2A2A;
+}
+
+/* --- Selector de proyecto dentro de FILE --- */
+.project-combo {
+    -fx-background-color: #262626;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-color: #4A4A4A;
+    -fx-border-width: 1;
+    -fx-border-radius: 0;
+    -fx-padding: 1 2 1 2;
+}
+
+.project-combo > .list-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 11px;
+    -fx-padding: 4 8 4 8;
+}
+
+.project-combo > .arrow-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0 8 0 8;
+}
+
+.project-combo > .arrow-button > .arrow {
+    -fx-background-color: #CCCCCC;
+}
+
+.project-combo:hover,
+.project-combo:focused,
+.project-combo:showing {
+    -fx-border-color: #6A6A6A;
+}
+
+.context-menu .project-menu-item {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.context-menu .project-menu-item:hover,
+.context-menu .project-menu-item:focused {
+    -fx-background-color: transparent;
+}
+
+/* --- Borrar proyecto desde el clic derecho del selector --- */
+.context-menu .project-delete-item > .label {
+    -fx-text-fill: #FF6B6B;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 11px;
+}
+
+.context-menu .project-delete-item:hover > .label,
+.context-menu .project-delete-item:focused > .label {
+    -fx-text-fill: #FFB3B3;
+}
+
+/* --- Título de la zona de proyectos dentro de FILE --- */
+.context-menu .project-menu-item .project-title {
+    -fx-text-fill: #DDDDDD;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
+.context-menu .project-delete-item {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-padding: 6 14 6 14;
+}
+
+.context-menu .project-delete-item:hover,
+.context-menu .project-delete-item:focused {
+    -fx-background-color: #454545;
+}

@@ -121,7 +121,7 @@ public class ChannelRackController {
     private ChannelRackRowController createRow(Sample sample, int insertIndex) {
         if (sample == null) return null;
         try {
-            FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/example/tunesfx/ChannelRackRow.fxml"));
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/example/tunesfx/fxml/ChannelRackRow.fxml"));
             HBox newRowNode = loader.load();
             ChannelRackRowController rowController = loader.getController();
             rowController.setSample(sample);

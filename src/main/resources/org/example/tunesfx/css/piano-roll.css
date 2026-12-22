@@ -1,0 +1,252 @@
+/* Piano roll window, grid, keys and velocity lane. */
+
+/* --- Piano roll window --- */
+.piano-roll-root {
+    -fx-background-color: #262626;
+}
+
+.piano-roll-toolbar {
+    -fx-background-color: #1A1A1A;
+    -fx-border-color: #111111;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 10 14 10 14;
+}
+
+.piano-roll-title {
+    -fx-text-fill: #FFFFFF;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+}
+
+.piano-roll-hint {
+    -fx-text-fill: #9A9A9A;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 10px;
+}
+
+.piano-roll-button {
+    -fx-background-color: #424242;
+    -fx-background-radius: 0;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 11px;
+    -fx-padding: 6 14 6 14;
+    -fx-cursor: hand;
+}
+
+.piano-roll-button:hover {
+    -fx-background-color: #555555;
+}
+
+.piano-roll-button:pressed {
+    -fx-background-color: #333333;
+}
+
+.piano-roll-button-accent {
+    -fx-background-color: #2E7D4F;
+    -fx-background-radius: 0;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-padding: 6 14 6 14;
+    -fx-cursor: hand;
+}
+
+.piano-roll-button-accent:hover {
+    -fx-background-color: #39A062;
+}
+
+.piano-roll-button-accent:pressed {
+    -fx-background-color: #256640;
+}
+
+.piano-roll-keys {
+    -fx-background-color: #111111;
+    -fx-border-color: #000000;
+    -fx-border-width: 0 1 0 0;
+}
+
+.piano-roll-key {
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 9px;
+    -fx-padding: 0 6 0 8;
+    -fx-border-color: #8A8A8A;
+    -fx-border-width: 0 0 1 0;
+}
+
+.piano-roll-key-white {
+    -fx-background-color: #E8E8E8;
+    -fx-text-fill: #222222;
+}
+
+.piano-roll-key-black {
+    -fx-background-color: #1C1C1C;
+    -fx-text-fill: #DDDDDD;
+    -fx-padding: 0 6 0 28;
+}
+
+.piano-roll-key-c {
+    -fx-font-weight: bold;
+    -fx-border-color: #333333;
+    -fx-border-width: 1 0 1 0;
+}
+
+.piano-roll-key:hover {
+    -fx-background-color: #B9E8C8;
+}
+
+.piano-roll-scroll {
+    -fx-background: #1E1E1E;
+    -fx-background-color: #1E1E1E;
+    -fx-padding: 0;
+}
+
+.piano-roll-scroll > .viewport {
+    -fx-background-color: #1E1E1E;
+}
+
+.piano-roll-grid {
+    -fx-background-color: #1E1E1E;
+}
+
+.piano-roll-row-line {
+    -fx-stroke: #2A2A2A;
+    -fx-stroke-width: 1;
+}
+
+.piano-roll-octave-line {
+    -fx-stroke: #3A3A3A;
+    -fx-stroke-width: 1;
+}
+
+.piano-roll-step-line {
+    -fx-stroke: #262626;
+    -fx-stroke-width: 1;
+}
+
+.piano-roll-beat-line {
+    -fx-stroke: #333333;
+    -fx-stroke-width: 1;
+}
+
+.piano-roll-bar-line {
+    -fx-stroke: #4A4A4A;
+    -fx-stroke-width: 1;
+}
+
+.piano-roll-bar-label {
+    -fx-text-fill: #777777;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 9px;
+    -fx-background-color: transparent;
+}
+
+.piano-roll-note {
+    -fx-background-color: #39C46A;
+    -fx-background-radius: 3;
+    -fx-border-color: #7CFFB2;
+    -fx-border-width: 1;
+    -fx-border-radius: 3;
+    -fx-cursor: hand;
+}
+
+.piano-roll-note:hover {
+    -fx-background-color: #4FDC7E;
+}
+
+.piano-roll-status {
+    -fx-background-color: #1A1A1A;
+    -fx-border-color: #111111;
+    -fx-border-width: 1 0 0 0;
+    -fx-text-fill: #9A9A9A;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 10px;
+    -fx-padding: 6 14 6 14;
+}
+
+.piano-roll-badge {
+    -fx-text-fill: #7CFFB2;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 9px;
+    -fx-font-weight: bold;
+    -fx-padding: 0 4 0 4;
+}
+
+.piano-roll-step-inactive {
+    -fx-opacity: 0.35;
+}
+
+.piano-roll-badge {
+    -fx-padding: 0;
+    -fx-alignment: center;
+}
+
+/* --- Piano roll velocity lane --- */
+.piano-roll-content {
+    -fx-background-color: #1E1E1E;
+}
+
+.piano-roll-velocity-lane {
+    -fx-background-color: #181818;
+    -fx-border-color: #333333;
+    -fx-border-width: 1 0 0 0;
+}
+
+.piano-roll-velocity-title {
+    -fx-text-fill: #9A9A9A;
+    -fx-font-family: "Roboto Mono";
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+    -fx-padding: 4 8 4 8;
+    -fx-background-color: #151515;
+}
+
+.piano-roll-velocity-pane {
+    -fx-background-color: #1B1B1B;
+    -fx-cursor: v-resize;
+}
+
+.piano-roll-velocity-guide {
+    -fx-stroke: #2E2E2E;
+    -fx-stroke-width: 1;
+}
+
+.piano-roll-velocity-bar {
+    -fx-background-color: #E5B23C;
+    -fx-background-radius: 2;
+    -fx-border-color: #FFD66B;
+    -fx-border-width: 1;
+    -fx-border-radius: 2;
+}
+
+/* --- Piano roll vertical scrolling --- */
+.piano-roll-keys-scroll {
+    -fx-background: #111111;
+    -fx-background-color: #111111;
+    -fx-padding: 0;
+}
+
+.piano-roll-keys-scroll > .viewport {
+    -fx-background-color: #111111;
+}
+
+.piano-roll-grid-scroll {
+    -fx-background: #1E1E1E;
+    -fx-background-color: #1E1E1E;
+    -fx-padding: 0;
+}
+
+.piano-roll-grid-scroll > .viewport {
+    -fx-background-color: #1E1E1E;
+}
+.piano-roll-velocity-scroll {
+    -fx-background: #1B1B1B;
+    -fx-background-color: #1B1B1B;
+    -fx-padding: 0;
+}
+
+.piano-roll-velocity-scroll > .viewport {
+    -fx-background-color: #1B1B1B;
+}

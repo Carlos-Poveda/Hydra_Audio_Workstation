@@ -26,6 +26,7 @@ import org.example.tunesfx.mixer.MixerSlot;
 import org.example.tunesfx.ui.ClipColors;
 import org.example.tunesfx.utils.AudioFileLoader;
 import org.example.tunesfx.utils.GlobalState;
+import org.example.tunesfx.utils.Styles;
 
 import javax.sound.sampled.UnsupportedAudioFileException;
 import java.io.File;
@@ -878,7 +879,7 @@ public class ChannelRackRowController {
 
         try {
             FXMLLoader loader = new FXMLLoader(
-                    getClass().getResource("/org/example/tunesfx/PianoRollView.fxml"));
+                    getClass().getResource("/org/example/tunesfx/fxml/PianoRollView.fxml"));
             Parent root = loader.load();
             PianoRollController controller = loader.getController();
             controller.init(this);
@@ -893,10 +894,7 @@ public class ChannelRackRowController {
             stage.setTitle("Piano Roll - " + getTrackName());
 
             Scene scene = new Scene(root, 1280, 800);
-            java.net.URL css = getClass().getResource("/org/example/tunesfx/styles.css");
-            if (css != null) {
-                scene.getStylesheets().add(css.toExternalForm());
-            }
+            Styles.apply(scene);
             stage.setScene(scene);
             stage.setResizable(true);
             stage.setMinWidth(900);
@@ -1121,10 +1119,7 @@ public class ChannelRackRowController {
             if (!pane.getStyleClass().contains("about-dialog")) {
                 pane.getStyleClass().add("about-dialog");
             }
-            java.net.URL css = getClass().getResource("/org/example/tunesfx/styles.css");
-            if (css != null) {
-                pane.getStylesheets().add(css.toExternalForm());
-            }
+            Styles.apply(pane);
             for (ButtonType type : pane.getButtonTypes()) {
                 if (pane.lookupButton(type) instanceof Button button) {
                     if (type.getButtonData() == ButtonBar.ButtonData.CANCEL_CLOSE) {

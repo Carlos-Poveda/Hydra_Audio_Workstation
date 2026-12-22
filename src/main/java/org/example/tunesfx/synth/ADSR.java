@@ -3,18 +3,19 @@ package org.example.tunesfx.synth;
 public class ADSR {
     public enum State { IDLE, ATTACK, DECAY, SUSTAIN, RELEASE }
 
-    private State state = State.IDLE;
-    private double currentLevel = 0.0;
+    private volatile State state = State.IDLE;
+    private volatile double currentLevel = 0.0;
 
     // Valores en milisegundos y porcentaje
     private double attackTimeMs = 10.0;
     private double decayTimeMs = 100.0;
-    private double sustainLevel = 0.7; // 0.0 a 1.0
+    private volatile double sustainLevel = 0.7; // 0.0 a 1.0
     private double releaseTimeMs = 200.0;
 
-    private double attackRate;
-    private double decayRate;
-    private double releaseRate;
+    // Volátiles: la UI puede recalcularlos mientras el hilo de audio los lee.
+    private volatile double attackRate;
+    private volatile double decayRate;
+    private volatile double releaseRate;
 
     public ADSR() {
         calculateRates();
@@ -29,6 +30,10 @@ public class ADSR {
     }
 
     public void noteOn() {
+        // Re-disparar siempre desde cero: si no, al tocar notas seguidas la
+        // envolvente arranca desde el nivel que quedó del release anterior y
+        // el ataque/decaído casi no se aprecian.
+        currentLevel = 0.0;
         state = State.ATTACK;
         calculateRates();
     }

@@ -111,8 +111,11 @@
             <Label text="FILTER ENVELOPE" textFill="white" style="-fx-font-weight: bold;"/>
 
             <VBox spacing="2">
-                <Label text="Env Amount" textFill="#aaa" style="-fx-font-size: 10;"/>
-                <Slider fx:id="filterEnvAmountSlider" min="-10000" max="10000" value="0" prefWidth="200"/>
+                <HBox alignment="CENTER_LEFT" spacing="6">
+                    <Label text="Env Amount" textFill="#aaa" style="-fx-font-size: 10;"/>
+                    <Label fx:id="filterEnvAmountLabel" text="+2.0 oct" textFill="white" style="-fx-font-size: 10;"/>
+                </HBox>
+                <Slider fx:id="filterEnvAmountSlider" min="-4" max="4" value="2" prefWidth="200"/>
             </VBox>
 
         <!-- Panel filter envelope -->

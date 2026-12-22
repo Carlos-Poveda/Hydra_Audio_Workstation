@@ -1,0 +1,92 @@
+/* Channel Rack step buttons and row action buttons. */
+
+/* Estilo por defecto para los botones del secuenciador */
+.step-button {
+    -fx-background-color: #3d3d3d;
+    -fx-border-color: #505050;
+
+    -fx-min-width: 20px;
+    -fx-pref-width: 20px;
+    -fx-min-height: 25px; 
+
+    -fx-font-size: 10px;
+
+    -fx-padding: 0;
+
+    -fx-alignment: center;
+    -fx-text-alignment: center;
+    -fx-text-fill: white;
+}
+
+.step-button-on {
+    -fx-background-color: #03ab10;
+    -fx-border-color: #00ff17;
+    -fx-text-fill: black;
+}
+
+.step-button-playhead {
+    -fx-border-color: #ffffff;
+    -fx-border-width: 2;
+}
+
+/* --- Channel Rack step-button hover --- */
+.step-button:hover {
+    -fx-background-color: #5A5A5A;
+    -fx-border-color: #8A8A8A;
+    -fx-cursor: hand;
+}
+
+.step-button-on:hover {
+    -fx-background-color: #08C518;
+    -fx-border-color: #8CFF96;
+}
+
+.step-button-playhead:hover {
+    -fx-border-color: #FFFFFF;
+    -fx-border-width: 2;
+}
+/* --- Channel Rack left action buttons (P / M / X) --- */
+.channel-rack-action-button {
+    -fx-background-color: #041200;
+    -fx-background-radius: 4;
+    -fx-border-color: transparent;
+    -fx-border-radius: 4;
+    -fx-border-width: 1;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+
+.channel-rack-action-button:hover {
+    -fx-background-color: #1d5c12;
+    -fx-border-color: #7dff6a;
+    -fx-text-fill: white;
+}
+
+.channel-rack-action-button:pressed {
+    -fx-background-color: #0e3308;
+}
+
+.channel-rack-action-button-danger:hover {
+    -fx-background-color: #6b1010;
+    -fx-border-color: #ff8a8a;
+}
+
+.channel-rack-action-button-danger:pressed {
+    -fx-background-color: #3d0808;
+}
+
+.channel-rack-action-button-muted {
+    -fx-background-color: #ffffff;
+    -fx-text-fill: black;
+    -fx-font-weight: normal;
+}
+
+.channel-rack-action-button-muted:hover {
+    -fx-background-color: #d9f2d2;
+    -fx-border-color: #7dff6a;
+    -fx-text-fill: black;
+}
+.channel-rack-action-button-muted:pressed {
+    -fx-background-color: #b8e6ad;
+}

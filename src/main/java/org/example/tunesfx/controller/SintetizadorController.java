@@ -22,6 +22,7 @@ import org.example.tunesfx.synth.LFO;
 
 public class SintetizadorController {
     @FXML private Slider filterEnvAmountSlider;
+    @FXML private Label filterEnvAmountLabel;
     @FXML private Slider filterEnvAttackSlider;
     @FXML private Slider filterEnvDecaySlider;
     @FXML private Slider filterEnvSustainSlider;
@@ -287,14 +288,27 @@ public class SintetizadorController {
         });
     }
 
+    private static final double FILTER_ENV_MAX_OCTAVES = 4.0;
+    private static final double FILTER_ENV_DEFAULT_OCTAVES = 2.0;
+
     private void configurarFilterADSR() {
         var filterAdsr = logic.getFilterAdsr();
 
-        filterEnvAmountSlider.setMin(-10000);
-        filterEnvAmountSlider.setMax(10000);
-        filterEnvAmountSlider.setValue(0); 
+        filterEnvAmountSlider.setMin(-FILTER_ENV_MAX_OCTAVES);
+        filterEnvAmountSlider.setMax(FILTER_ENV_MAX_OCTAVES);
+        filterEnvAmountSlider.setValue(FILTER_ENV_DEFAULT_OCTAVES);
+        logic.setFilterEnvelopeAmount(filterEnvAmountSlider.getValue());
+        actualizarLabelFilterEnvAmount();
+
+        // Aplicar los valores iniciales de los sliders a la lógica.
+        filterAdsr.setAttackTime(filterEnvAttackSlider.getValue());
+        filterAdsr.setDecayTime(filterEnvDecaySlider.getValue());
+        filterAdsr.setSustainLevel(filterEnvSustainSlider.getValue());
+        filterAdsr.setReleaseTime(filterEnvReleaseSlider.getValue());
+
         filterEnvAmountSlider.valueProperty().addListener((obs, oldVal, newVal) -> {
             logic.setFilterEnvelopeAmount(newVal.doubleValue());
+            actualizarLabelFilterEnvAmount();
         });
 
         // Sliders de tiempo y nivel del ADSR
@@ -310,6 +324,10 @@ public class SintetizadorController {
         filterEnvReleaseSlider.valueProperty().addListener((obs, oldVal, newVal) -> {
             filterAdsr.setReleaseTime(newVal.doubleValue());
         });
+    }
+
+    private void actualizarLabelFilterEnvAmount() {
+        filterEnvAmountLabel.setText(String.format("%+.1f oct", filterEnvAmountSlider.getValue()));
     }
 
     private void configurarOutput() {

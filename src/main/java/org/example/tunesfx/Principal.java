@@ -10,6 +10,7 @@ import javafx.stage.Stage;
 import java.io.InputStream;
 import org.example.tunesfx.audio.AudioEngine;
 import org.example.tunesfx.utils.GlobalState;
+import org.example.tunesfx.utils.Styles;
 
 public class Principal extends Application {
 
@@ -44,11 +45,11 @@ public class Principal extends Application {
 
 
         // 1) Cargar el FXML de la vista principal
-        FXMLLoader loader = new FXMLLoader(getClass().getResource("PrincipalView.fxml"));
+        FXMLLoader loader = new FXMLLoader(getClass().getResource("fxml/PrincipalView.fxml"));
         Pane root = loader.load();
         org.example.tunesfx.controller.PrincipalController controller = loader.getController();
         Scene scene = new Scene(root);
-        scene.getStylesheets().add(getClass().getResource("styles.css").toExternalForm());
+        Styles.apply(scene);
 
         // 2) Configurar el Stage
         try {
