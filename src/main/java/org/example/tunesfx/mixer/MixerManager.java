@@ -9,9 +9,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /**
- * Global mixer state shared by the Channel Rack, the Mixer window, playback
- * and project persistence. Slot 0 is the master channel, slots 1..99 are the
- * 99 sound slots (shown as 2..100 in the UI).
+ * Estado global del mixer compartido por el Channel Rack, la ventana del
+ * Mixer, la reproducción y la persistencia de proyectos. El slot 0 es el canal
+ * master; los slots 1..99 son los 99 slots de sonido (mostrados como 2..100
+ * en la UI).
  */
 public final class MixerManager {
 
@@ -70,8 +71,8 @@ public final class MixerManager {
     }
 
     /**
-     * Sends a sound to a sound slot. Any previous content and settings of
-     * that slot are replaced.
+     * Envía un sonido a un slot de sonido. Cualquier contenido y ajuste
+     * previo de ese slot se reemplaza.
      */
     public boolean assignSound(int slotIndex, String soundName) {
         if (!isSoundSlot(slotIndex) || soundName == null || soundName.isBlank()) {
@@ -102,7 +103,7 @@ public final class MixerManager {
         notifyChanged();
     }
 
-    /** True when at least one sound slot is soloed. */
+    /** Devuelve true cuando al menos un slot de sonido está en solo. */
     public boolean anySolo() {
         for (int i = FIRST_SOUND_SLOT; i < SLOT_COUNT; i++) {
             MixerSlot slot = slots.get(i);
@@ -114,9 +115,9 @@ public final class MixerManager {
     }
 
     /**
-     * Solo only applies to the Channel Rack: while a slot is soloed, only
-     * that sound is audible there. Rows not sent to the mixer are muted by
-     * an active solo as well.
+     * El solo solo se aplica al Channel Rack: mientras un slot está en solo,
+     * solo ese sonido es audible ahí. Las filas que no están enviadas al
+     * mixer también quedan silenciadas con un solo activo.
      */
     public boolean isAudibleInChannelRack(int slotIndex) {
         if (!anySolo()) {

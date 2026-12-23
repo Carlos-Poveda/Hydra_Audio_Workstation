@@ -4,8 +4,8 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * State of one mixer channel strip. Slot 0 is always the master channel;
- * slots 1..99 can hold a sound sent from the Channel Rack.
+ * Estado de una tira de canal del mixer. El slot 0 es siempre el canal master;
+ * los slots 1..99 pueden contener un sonido enviado desde el Channel Rack.
  */
 public class MixerSlot {
 
@@ -17,7 +17,8 @@ public class MixerSlot {
     private volatile double pan = 0.0;
     private volatile boolean solo = false;
     private volatile boolean fxEnabled = true;
-    // Copy-on-write so audio threads can iterate effects while the UI edits them.
+    // Copy-on-write para que los hilos de audio puedan recorrer los efectos
+    // mientras la UI los edita.
     private final List<MixerEffect> effects = new CopyOnWriteArrayList<>();
 
     public MixerSlot(int index) {
@@ -105,7 +106,7 @@ public class MixerSlot {
         return true;
     }
 
-    /** Clears a sound slot and returns it to its default settings. */
+    /** Limpia un slot de sonido y lo devuelve a sus ajustes por defecto. */
     public void reset() {
         soundName = "";
         volume = 1.0;
@@ -115,7 +116,7 @@ public class MixerSlot {
         effects.clear();
     }
 
-    /** Replaces the sound assigned to this slot and resets its settings. */
+    /** Reemplaza el sonido asignado a este slot y reinicia sus ajustes. */
     public void assignSound(String name) {
         reset();
         soundName = name == null ? "" : name;

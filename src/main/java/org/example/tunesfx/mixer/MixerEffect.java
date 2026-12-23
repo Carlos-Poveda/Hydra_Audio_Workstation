@@ -1,9 +1,10 @@
 package org.example.tunesfx.mixer;
 
 /**
- * One insert effect assigned to a mixer slot. Each effect type uses its own
- * parameters with real units (dB, ms, seconds, ratios) and safe ranges so the
- * UI can edit them directly and persistence stays simple.
+ * Un efecto de inserción asignado a un slot del mixer. Cada tipo de efecto usa
+ * sus propios parámetros con unidades reales (dB, ms, segundos, ratios) y
+ * rangos seguros, para que la UI pueda editarlos directamente y la persistencia
+ * siga siendo simple.
  */
 public class MixerEffect {
 
@@ -48,7 +49,7 @@ public class MixerEffect {
 
     private String type = TYPE_REVERB;
 
-    // Shared wet/dry mix for Reverb, Delay, Distortion and Pitch.
+    // Mezcla wet/dry compartida para Reverb, Delay, Distortion y Pitch.
     private double mix = 0.30;
 
     // Reverb.
@@ -64,26 +65,26 @@ public class MixerEffect {
     private double delayTime = 0.25;
     private double feedback = 0.35;
 
-    // Distortion.
+    // Distorsión.
     private double drive = 0.50;
     private double tone = 0.60;
 
-    // Compressor.
+    // Compresor.
     private double threshold = -18.0;
     private double ratio = 4.0;
     private double attack = 10.0;
     private double release = 120.0;
 
-    // Pitch shifter (semitones and cents).
+    // Pitch shifter (semitonos y cents).
     private double pitch = 0.0;
     private double fine = 0.0;
 
-    // Limiter (input gain and ceiling in dB, release in ms).
+    // Limitador (ganancia de entrada y techo en dB, release en ms).
     private double limiterGain = 6.0;
     private double limiterCeiling = -0.3;
     private double limiterRelease = 80.0;
 
-    // Chorus (LFO rate in Hz, depth and base delay in ms).
+    // Chorus (frecuencia del LFO en Hz, profundidad y retardo base en ms).
     private double chorusRate = 0.8;
     private double chorusDepth = 4.0;
     private double chorusDelay = 12.0;

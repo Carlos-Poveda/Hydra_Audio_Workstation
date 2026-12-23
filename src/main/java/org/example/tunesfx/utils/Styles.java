@@ -7,12 +7,12 @@ import javafx.scene.control.DialogPane;
 import java.net.URL;
 
 /**
- * Central entry point for the application stylesheet.
+ * Entry point central para los estilos del programa.
  *
- * <p>The CSS is split into modules under {@code /org/example/tunesfx/css/}
- * and {@code app.css} imports them in cascade order. Every window and dialog
- * should use these helpers instead of loading a concrete module directly, so
- * the order stays consistent across the app.</p>
+ * El CSS está dividido en módulos bajo {@code /org/example/tunesfx/css/}
+ * y {@code app.css} los importa en el orden de la cascada. Cada ventana y dialog
+ * debería usar estos helpers en vez de cargar módulos concretos para que el orden se mantenga
+ * en toda la app.
  */
 public final class Styles {
 

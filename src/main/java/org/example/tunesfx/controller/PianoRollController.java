@@ -676,8 +676,6 @@ public class PianoRollController {
         return candidate;
     }
 
-    // ---------------------------------------------------------------- preview
-
     private void previewPitch(int semitoneOffset, int lengthSteps) {
         if (!previewEnabled || row == null || !row.isAudibleInChannelRack()) {
             return;

@@ -3,9 +3,10 @@ package org.example.tunesfx.mixer;
 import java.util.List;
 
 /**
- * Applies the mixer's effects, volume and pan to audio buffers. Playback
- * processes each voice before uploading it to OpenAL, which keeps the mixer
- * independent from the OpenAL device and also works with the WAV exporter.
+ * Aplica los efectos, el volumen y el paneo del mixer a buffers de audio. La
+ * reproducción procesa cada voz antes de subirla a OpenAL, lo que mantiene el
+ * mixer independiente del dispositivo OpenAL y también funciona con el
+ * exportador WAV.
  */
 public final class MixerEffects {
 
@@ -18,9 +19,10 @@ public final class MixerEffects {
     }
 
     /**
-     * Processes a mono buffer for a Channel Rack / Playlist voice. The slot
-     * volume/pan and the master channel are applied here; the caller only has
-     * to use {@link #combinedPan(double, int)} for the source position.
+     * Procesa un buffer mono para una voz del Channel Rack / Playlist. El
+     * volumen/paneo del slot y el canal master se aplican aquí; quien llama
+     * solo tiene que usar {@link #combinedPan(double, int)} para la posición
+     * de la fuente.
      */
     public static short[] processShort(short[] input, int slotIndex) {
         if (input == null || input.length == 0) {
@@ -66,7 +68,7 @@ public final class MixerEffects {
         return output;
     }
 
-    /** Final pan for a voice: step pan + slot pan + master pan, clamped. */
+    /** Paneo final para una voz: paneo del paso + paneo del slot + paneo del master, limitado. */
     public static double combinedPan(double stepPan, int slotIndex) {
         MixerManager manager = MixerManager.getInstance();
         double pan = stepPan;
@@ -82,8 +84,9 @@ public final class MixerEffects {
     }
 
     /**
-     * Applies a chain of effects to a mono buffer. The returned buffer may be
-     * longer than the input when an effect (reverb or delay) adds a tail.
+     * Aplica una cadena de efectos a un buffer mono. El buffer devuelto puede
+     * ser más largo que la entrada cuando un efecto (reverb o delay) añade una
+     * cola.
      */
     public static float[] applyMono(float[] input, List<MixerEffect> effects, int maxLength) {
         float[] buffer = input;
@@ -134,8 +137,8 @@ public final class MixerEffects {
     }
 
     /**
-     * Applies the master effects, volume and pan to an interleaved stereo
-     * mix buffer in place (used by the WAV exporter).
+     * Aplica los efectos, el volumen y el paneo del master a un buffer de
+     * mezcla estéreo entrelazado in situ (usado por el exportador WAV).
      */
     public static void applyMasterToStereo(float[] mixBuffer, int totalFrames, MixerSlot master) {
         if (master == null || mixBuffer == null) {
@@ -190,8 +193,8 @@ public final class MixerEffects {
     // ------------------------------------------------------------------ EQ
 
     /**
-     * Three-band EQ: low shelf at 200 Hz, peaking band at 1 kHz and high shelf
-     * at 4 kHz. Uses standard RBJ biquad coefficients.
+     * EQ de tres bandas: estante de graves a 200 Hz, banda de campana a 1 kHz
+     * y estante de agudos a 4 kHz. Usa coeficientes biquad estándar RBJ.
      */
     private static float[] equalizer(float[] input, double lowDb, double midDb, double highDb) {
         if (Math.abs(lowDb) < 0.01 && Math.abs(midDb) < 0.01 && Math.abs(highDb) < 0.01) {
@@ -316,7 +319,7 @@ public final class MixerEffects {
         return output;
     }
 
-    // ---------------------------------------------------------- Distortion
+    // ---------------------------------------------------------- Distorsión
 
     private static float[] distortion(float[] input, double drive, double tone, double mix) {
         double mixClamped = clamp01(mix);
@@ -342,7 +345,7 @@ public final class MixerEffects {
         return output;
     }
 
-    // ---------------------------------------------------------- Compressor
+    // ---------------------------------------------------------- Compresor
 
     private static float[] compressor(float[] input, double thresholdDb, double ratio,
                                       double attackMs, double releaseMs) {
@@ -381,9 +384,10 @@ public final class MixerEffects {
     // -------------------------------------------------------------- Reverb
 
     /**
-     * Simple mono Freeverb-style reverb: 8 damped comb filters followed by 4
-     * all-pass filters. It is intentionally allocation-light and stateless
-     * between calls so every voice gets a clean, predictable tail.
+     * Reverb mono sencilla estilo Freeverb: 8 filtros comb con amortiguación
+     * seguidos de 4 filtros all-pass. Es intencionalmente ligera en
+     * asignaciones de memoria y sin estado entre llamadas, para que cada voz
+     * tenga una cola limpia y predecible.
      */
     private static float[] reverb(float[] input, double mix, double roomSize,
                                   double damping, int maxLength) {
@@ -458,13 +462,14 @@ public final class MixerEffects {
     private static final int PITCH_CORR_FINE = 256;
 
     /**
-     * Granular pitch shifter: two overlapping Hann grains of 2 * PITCH_GRAIN
-     * samples with a hop of PITCH_GRAIN. Each grain reads the input at
-     * 2^(semitones/12) while grains are restarted every hop, so the output
-     * keeps the original duration. Each new grain is phase-aligned with the
-     * previous grain's continuation by a small WSOLA-style search around its
-     * nominal start, which avoids the detuning and comb filtering of a plain
-     * overlap-add shifter.
+     * Desplazador de tono granular: dos granos Hann solapados de 2 *
+     * PITCH_GRAIN muestras con un salto de PITCH_GRAIN. Cada grano lee la
+     * entrada a 2^(semitones/12) mientras los granos se reinician en cada
+     * salto, de modo que la salida conserva la duración original. Cada grano
+     * nuevo se alinea en fase con la continuación del grano anterior mediante
+     * una pequeña búsqueda estilo WSOLA alrededor de su inicio nominal, lo que
+     * evita la desafinación y el filtrado en peine de un desplazador
+     * overlap-add simple.
      */
     private static float[] pitchShift(float[] input, double semitones, double cents, double mix) {
         if (input == null || input.length == 0) {
@@ -520,10 +525,11 @@ public final class MixerEffects {
     }
 
     /**
-     * Finds the lag near the nominal grain start whose waveform best matches
-     * the previous grain's continuation. Periodic signals have several equal
-     * matches; preferring the smallest lag keeps grain starts close to their
-     * nominal positions and therefore preserves the overall duration.
+     * Busca el desfase cerca del inicio nominal del grano cuya forma de onda
+     * coincide mejor con la continuación del grano anterior. Las señales
+     * periódicas tienen varias coincidencias equivalentes; preferir el desfase
+     * más pequeño mantiene los inicios de grano cerca de sus posiciones
+     * nominales y, por tanto, conserva la duración total.
      */
     private static int findAlignmentLag(float[] input, double previousContinuation,
                                         double nominalStart, double rate) {
@@ -589,15 +595,16 @@ public final class MixerEffects {
         return (float) (input[index] + (input[index + 1] - input[index]) * fraction);
     }
 
-    // -------------------------------------------------------------- Limiter
+    // -------------------------------------------------------------- Limitador
 
-    private static final int LIMITER_LOOKAHEAD = 220; // ~5 ms at 44.1 kHz
+    private static final int LIMITER_LOOKAHEAD = 220; // ~5 ms a 44,1 kHz
 
     /**
-     * Lookahead brickwall limiter. The input is boosted by the gain stage,
-     * delayed by the lookahead window and attenuated with a smooth gain
-     * envelope so no peak can exceed the ceiling. Attack is ramped across the
-     * lookahead window and recovery follows an exponential release.
+     * Limitador brickwall con anticipación (lookahead). La entrada se amplifica
+     * con la etapa de ganancia, se retrasa la ventana de anticipación y se
+     * atenúa con una envolvente de ganancia suave para que ningún pico supere
+     * el techo (ceiling). El ataque se rampa durante la ventana de anticipación
+     * y la recuperación sigue un release exponencial.
      */
     private static float[] limiter(float[] input, double inputGainDb, double ceilingDb,
                                    double releaseMs) {
@@ -620,7 +627,7 @@ public final class MixerEffects {
             required[i] = peak > ceilingLin ? ceilingLin / peak : 1.0;
         }
 
-        // target[i] is the minimum gain required in [i, i + lookahead].
+        // target[i] es la ganancia mínima requerida en [i, i + lookahead].
         double[] target = new double[length];
         int lookahead = LIMITER_LOOKAHEAD;
         int window = lookahead + 1;
@@ -692,10 +699,11 @@ public final class MixerEffects {
     // --------------------------------------------------------------- Chorus
 
     /**
-     * Two-voice chorus with a sine LFO modulating a fractional delay line.
-     * The second voice is 90 degrees out of phase with the first. Stereo
-     * master processing adds an extra phase offset to the right channel for
-     * width, while mono slots stay centered.
+     * Chorus de dos voces con un LFO senoidal que modula una línea de retardo
+     * fraccional. La segunda voz está 90 grados desfasada respecto a la
+     * primera. El procesado estéreo del master añade un desfase extra al canal
+     * derecho para dar anchura, mientras que los slots mono se mantienen
+     * centrados.
      */
     private static float[] chorus(float[] input, double rateHz, double depthMs,
                                   double delayMs, double mix, double phaseOffset) {

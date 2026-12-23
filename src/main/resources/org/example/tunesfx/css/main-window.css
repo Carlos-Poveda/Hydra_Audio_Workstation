@@ -1,4 +1,4 @@
-/* Main window: transport, top menus, About dialog, project selector and playlist scrollbars. */
+/* Ventana principal: botones de transporte, menú de arriba, About dialog, selector de proyectos y scrollbars. */
 
 /* Esquina inferior derecha de la Playlist (cruce de las scrollbars) */
 .playlist-scroll > .corner {
@@ -114,7 +114,7 @@
     -fx-background-color: #454545;
 }
 
-/* --- Diálogo About acorde con la ventana principal --- */
+/* --- About dialog acorde con la ventana principal --- */
 .about-dialog {
     -fx-background-color: #3D3D3D;
     -fx-border-color: #4A4A4A;

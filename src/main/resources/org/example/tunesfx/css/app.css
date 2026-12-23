@@ -1,4 +1,4 @@
-/* TunesFX stylesheet entry point. Keep the import order: later files override earlier ones. */
+/* Entry point. Keep the import order: later files override earlier ones. */
 @import "base.css";
 @import "synth.css";
 @import "main-window.css";
